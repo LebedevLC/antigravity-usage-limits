@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="ul-grad" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#FBBF24"/>
+    </linearGradient>
+    <linearGradient id="ul-arc" x1="28" y1="40" x2="98" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="70%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#FBBF24"/>
+    </linearGradient>
+  </defs>
+  <!-- ~11% margin around badge, high contrast on light & dark themes -->
+  <rect x="14" y="14" width="100" height="100" rx="24" fill="#171E2C" stroke="url(#ul-grad)" stroke-width="5"/>
+  <!-- Quota gauge arc (top half) -->
+  <path d="M 36 62 A 28 28 0 0 1 92 62" fill="none" stroke="#2B374B" stroke-width="8" stroke-linecap="round"/>
+  <path d="M 36 62 A 28 28 0 0 1 82 40" fill="none" stroke="url(#ul-arc)" stroke-width="8" stroke-linecap="round"/>
+  <!-- Gauge needle / dot -->
+  <circle cx="82" cy="40" r="5" fill="#FBBF24"/>
+  <!-- Spend bar chart (bottom half) -->
+  <rect x="34" y="79" width="10" height="17" rx="3" fill="#38BDF8" opacity="0.75"/>
+  <rect x="50" y="70" width="10" height="26" rx="3" fill="#38BDF8"/>
+  <rect x="66" y="75" width="10" height="21" rx="3" fill="#34D399"/>
+  <rect x="82" y="65" width="10" height="31" rx="3" fill="#FBBF24"/>
+</svg>
