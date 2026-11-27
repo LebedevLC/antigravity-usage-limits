@@ -14,6 +14,25 @@
 
 ---
 
+## Скриншоты
+
+### Простой режим (по умолчанию) — лимиты, KPI и главные графики на одном экране
+![Простой режим](docs/screenshots/simple-mode.jpg)
+
+### Подробный режим — динамика 5-часового окна, недели, калибровка и история квот
+![Динамика и 5ч](docs/screenshots/dynamics-5h.jpg)
+
+### Подробный режим — тепловая карта «Дни недели × Часы суток»
+![Часы и дни](docs/screenshots/heatmap-hours.png)
+
+### Подробный режим — экономия кэша, разбивка по моделям, проектам и топ-15 чатов
+![Модели и проекты](docs/screenshots/models-projects.jpg)
+
+### Подробный режим — умный опрос CLI и редактор тарифов API
+![Настройки и тарифы](docs/screenshots/settings-pricing.jpg)
+
+---
+
 ## Возможности
 
 - **Два режима интерфейса** (переключатель `Простой | Подробный` в шапке):
@@ -97,8 +116,15 @@ agy plugin validate . --strict
 ├── server/                 # MCP-сервер, умный поллер agy CLI, парсер транскриптов и аналитика
 ├── ui/                     # исходники интерфейса (HTML / CSS / JS)
 ├── scripts/                # сборка и smoke-тест
-└── assets/logo.svg         # иконка плагина
+├── assets/logo.svg         # иконка плагина
+└── docs/screenshots/       # скриншоты для README
 ```
+
+---
+
+## См. также
+
+- **[Context & Subchats (`antigravity-context-tree`)](https://github.com/LebedevLC/antigravity-context-tree)** — второй плагин из серии: живой монитор контекста (токены, кэш, автокомпакции `CHECKPOINT`) и дерево чатов/подчатов Antigravity.
 
 ---
 
