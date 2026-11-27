@@ -16,6 +16,13 @@ const state = {
   refreshingQuota: false,
   inFlightSnapshot: false,
   savingSettings: false,
+  checkingUpdates: false,
+  updateInfo: null,
+  leaderboard: null,
+  loadingLeaderboard: false,
+  submittingLeaderboard: false,
+  nicknameDraft: "",
+  leaderboardUrlDraft: "",
   priceDraft: {},
   pollTimer: null,
   tickTimer: null,
@@ -236,18 +243,179 @@ async function saveSettings(patch, toastMsg = null) {
   }
 }
 
+async function copyText(text, label = "Скопировано") {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      showToast(label);
+      return;
+    }
+  } catch {
+    // fallback
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+    showToast(label);
+  } catch {
+    showToast("Не удалось скопировать");
+  }
+}
+
+const ALLOWED_EXTERNAL_PREFIXES = [
+  "https://github.com/LebedevLC/",
+  "https://lebedevlc.github.io/",
+];
+const GAS_EXEC_RE = /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]{20,140}\/exec$/;
+
+async function openExternalUrl(url) {
+  if (!url || !ALLOWED_EXTERNAL_PREFIXES.some((p) => url.startsWith(p))) {
+    showToast("Внешняя ссылка заблокирована политикой безопасности");
+    return;
+  }
+  try {
+    await app.openLink({ url });
+  } catch {
+    await copyText(url, "Ссылка скопирована в буфер");
+  }
+}
+
+async function checkUpdatesNow() {
+  if (!state.connected || state.checkingUpdates) return;
+  state.checkingUpdates = true;
+  render();
+  try {
+    const res = await app.callServerTool({
+      name: "check_plugin_updates",
+      arguments: { force: true },
+    });
+    const info = res?.structuredContent?.updateInfo;
+    if (info) {
+      state.updateInfo = info;
+      if (state.snapshot) state.snapshot.updateInfo = info;
+      if (info.status === "ok") {
+        showToast(
+          info.updateAvailable
+            ? `Доступно обновление v${info.latestVersion}!`
+            : `Установлена последняя версия (v${info.currentVersion})`
+        );
+      } else {
+        showToast(info.error || "Не удалось проверить обновления");
+      }
+    }
+  } catch (err) {
+    showToast(`Ошибка проверки: ${err?.message || "неизвестно"}`);
+  } finally {
+    state.checkingUpdates = false;
+    render();
+  }
+}
+
+async function loadLeaderboard(sortOverride = null) {
+  if (!state.connected || state.loadingLeaderboard) return;
+  state.loadingLeaderboard = true;
+  render();
+  try {
+    const sort = sortOverride || state.snapshot?.settings?.leaderboardSort || "usd7d";
+    const res = await app.callServerTool({
+      name: "get_leaderboard",
+      arguments: { sort, limit: 20 },
+    });
+    if (res?.structuredContent?.leaderboard) {
+      state.leaderboard = res.structuredContent.leaderboard;
+    }
+  } catch (err) {
+    showToast(`Рейтинг: ${err?.message || "ошибка загрузки"}`);
+  } finally {
+    state.loadingLeaderboard = false;
+    render();
+  }
+}
+
+async function submitLeaderboardNow() {
+  if (!state.connected || state.submittingLeaderboard) return;
+  state.submittingLeaderboard = true;
+  render();
+  try {
+    const sort = state.leaderboard?.sort || state.snapshot?.settings?.leaderboardSort || "usd7d";
+    const res = await app.callServerTool({
+      name: "submit_leaderboard",
+      arguments: {
+        nickname: state.nicknameDraft || "",
+        sort,
+      },
+    });
+    const sc = res?.structuredContent;
+    if (sc?.ok) {
+      if (sc.board) state.leaderboard = sc.board;
+      const rankStr = sc.me?.rank ? ` · твоё место #${sc.me.rank}` : "";
+      showToast(`Результат отправлен в рейтинг${rankStr}`);
+    } else {
+      showToast(sc?.error || "Не удалось отправить результат");
+    }
+  } catch (err) {
+    showToast(`Ошибка отправки: ${err?.message || "неизвестно"}`);
+  } finally {
+    state.submittingLeaderboard = false;
+    render();
+  }
+}
+
+async function deleteLeaderboardNow() {
+  if (!state.connected || state.submittingLeaderboard) return;
+  state.submittingLeaderboard = true;
+  render();
+  try {
+    const sort = state.leaderboard?.sort || state.snapshot?.settings?.leaderboardSort || "usd7d";
+    const res = await app.callServerTool({
+      name: "delete_leaderboard_entry",
+      arguments: { sort },
+    });
+    const sc = res?.structuredContent;
+    if (sc?.ok) {
+      if (sc.board) state.leaderboard = sc.board;
+      showToast("Твоя запись удалена из рейтинга");
+    } else {
+      showToast(sc?.error || "Не удалось удалить запись");
+    }
+  } catch (err) {
+    showToast(`Ошибка удаления: ${err?.message || "неизвестно"}`);
+  } finally {
+    state.submittingLeaderboard = false;
+    render();
+  }
+}
+
 function applySnapshot(snap) {
   if (!snap) return;
   const firstLoad = !state.snapshot;
   state.snapshot = snap;
+  if (snap.updateInfo) {
+    state.updateInfo = snap.updateInfo;
+  }
   if (firstLoad && snap.settings?.viewMode) {
     state.viewMode = snap.settings.viewMode;
   }
   if (firstLoad && snap.settings?.activeTab) {
     state.activeTab = snap.settings.activeTab;
   }
+  if (firstLoad) {
+    state.nicknameDraft = snap.settings?.leaderboardNickname || "";
+    state.leaderboardUrlDraft = snap.settings?.leaderboardUrl || "";
+  }
   syncPriceDraft(snap);
   render();
+
+  if (firstLoad && state.viewMode === "detailed" && state.activeTab === "leaderboard") {
+    loadLeaderboard();
+  }
 
   // If first load has no quota yet and auto-poll is enabled, check again shortly for startup CLI result
   if (firstLoad && !snap.quota?.hasData && snap.settings?.pollMode !== "manual") {
@@ -950,6 +1118,11 @@ function renderTopBar(snap) {
         </div>
       `;
 
+  const upd = state.updateInfo || snap.updateInfo;
+  const updatePillHtml = upd?.updateAvailable
+    ? `<button class="update-pill" data-action="goto-updates" title="Доступна новая версия v${esc(upd.latestVersion)} на GitHub (установлена v${esc(upd.currentVersion)})">↑ v${esc(upd.latestVersion)}</button>`
+    : "";
+
   return `
     <header class="topbar">
       <div class="brand-row">
@@ -958,6 +1131,7 @@ function renderTopBar(snap) {
           <span class="${dotClass}"></span>
           <span>${esc(pillText)}</span>
         </div>
+        ${updatePillHtml}
       </div>
       <div class="controls-row">
         <div class="seg" role="group" aria-label="Режим интерфейса">
@@ -979,6 +1153,7 @@ function renderTabsBar() {
     { id: "charts", label: "Динамика и 5ч" },
     { id: "heatmap", label: "Часы и дни" },
     { id: "breakdown", label: "Модели и проекты" },
+    { id: "leaderboard", label: "Рейтинг" },
     { id: "settings", label: "Настройки и тарифы" },
   ];
   return `
@@ -1509,12 +1684,265 @@ function renderBreakdownTab(snap) {
   `;
 }
 
+function renderLeaderboardTab(snap) {
+  const lb = state.leaderboard;
+  const sort = lb?.sort || snap.settings?.leaderboardSort || "usd7d";
+  const preview = lb?.myPreview || {
+    usd7d: snap.kpis.last7d.usd,
+    usdAll: snap.kpis.allTime.usd,
+    tokens7d: snap.kpis.last7d.totalTokens,
+    tokensAll: snap.kpis.allTime.totalTokens,
+    cacheHitPct: snap.kpis.last7d.cacheHitPct,
+    topModel: snap.highlights?.topModel?.label || "—",
+  };
+  const nickPlaceholder = lb?.defaultNickname || "Аноним (авто-ник)";
+
+  const rankBadge = (r) => (r === 1 ? "🥇" : r === 2 ? "🥈" : r === 3 ? "🥉" : `#${r}`);
+  const modelPillClass = (m) => {
+    const lower = String(m || "").toLowerCase();
+    if (lower.includes("gemini") || lower.includes("orchestrator")) return "badge-gemini";
+    if (lower.includes("claude") || lower.includes("gpt")) return "badge-claude";
+    return "badge-muted";
+  };
+
+  const sortBtns = [
+    { id: "usd7d", label: "7д (USD)" },
+    { id: "usdAll", label: "Всего (USD)" },
+    { id: "tokens7d", label: "Токены 7д" },
+    { id: "tokensAll", label: "Токены всего" },
+  ];
+
+  let tableBody = "";
+  if (state.loadingLeaderboard && !lb) {
+    tableBody = `<div class="card-sub" style="padding:18px 0">Загружаем Топ-20 рейтинга…</div>`;
+  } else if (!lb) {
+    tableBody = `<div class="card-sub" style="padding:18px 0">Нажми «↻ Обновить», чтобы загрузить таблицу рейтинга.</div>`;
+  } else if (!lb.configured) {
+    tableBody = `
+      <div class="empty-banner" style="margin-top:6px">
+        <div>
+          <div style="font-weight:600;color:var(--fg-1)">Таблица рейтинга ещё не подключена</div>
+          <div class="card-sub">Укажи URL веб-приложения Google Apps Script во вкладке «Настройки и тарифы» или обнови плагин после публикации общей таблицы.</div>
+        </div>
+        <button class="btn btn-sm" data-action="set-tab" data-tab="settings">Открыть настройки</button>
+      </div>
+    `;
+  } else if (!lb.ok && (!lb.items || lb.items.length === 0)) {
+    tableBody = `<div class="card-sub" style="padding:14px 0;color:var(--fg-warn)">${esc(lb.error || "Не удалось загрузить рейтинг")}</div>`;
+  } else if ((lb.items || []).length === 0) {
+    tableBody = `<div class="card-sub" style="padding:18px 0">В таблице пока никого нет — отправь свой результат первым!</div>`;
+  } else {
+    const maxSortVal = Math.max(
+      ...lb.items.map((r) => Number(r[sort]) || 0),
+      0.01
+    );
+    const meBanner =
+      lb.me && lb.me.rank > 20
+        ? `<div class="lb-me-banner"><span>Твоё место в общем рейтинге: <strong>#${lb.me.rank} из ${lb.totalParticipants}</strong> (${esc(lb.me.nickname)})</span><span class="num">${fmtUsd(lb.me.usd7d)} за 7д · ${fmtUsd(lb.me.usdAll)} всего</span></div>`
+        : "";
+    tableBody = `
+      ${meBanner}
+      <div class="table-wrap">
+        <table class="lb-table">
+          <thead>
+            <tr>
+              <th class="c">#</th>
+              <th>Участник</th>
+              <th class="r">7 дней (USD)</th>
+              <th class="r">Всего (USD)</th>
+              <th class="r">Токены (7д / всего)</th>
+              <th class="r">Кэш</th>
+              <th>Топ модель</th>
+              <th class="r">Обновлён</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${lb.items
+              .map((row) => {
+                const relPct = Math.max(
+                  6,
+                  Math.min(100, Math.round(((Number(row[sort]) || 0) / maxSortVal) * 100))
+                );
+                const updSec = row.updatedAt
+                  ? Math.max(0, Math.floor((Date.now() - Date.parse(row.updatedAt)) / 1000))
+                  : null;
+                return `
+                  <tr class="${row.isMe ? "lb-me-row" : ""}">
+                    <td class="c num lb-rank">${rankBadge(row.rank)}</td>
+                    <td>
+                      <span class="lb-nick">${esc(row.nickname)}</span>
+                      ${row.isMe ? `<span class="badge badge-info" style="margin-left:6px">Вы</span>` : ""}
+                    </td>
+                    <td class="r num">
+                      <div class="${sort === "usd7d" ? "lb-val-active" : ""}">${fmtUsd(row.usd7d)}</div>
+                      ${sort === "usd7d" ? `<div class="lb-rel-bar"><span style="width:${relPct}%"></span></div>` : ""}
+                    </td>
+                    <td class="r num">
+                      <div class="${sort === "usdAll" ? "lb-val-active" : ""}">${fmtUsd(row.usdAll)}</div>
+                      ${sort === "usdAll" ? `<div class="lb-rel-bar"><span style="width:${relPct}%"></span></div>` : ""}
+                    </td>
+                    <td class="r num">
+                      <span class="${sort === "tokens7d" ? "lb-val-active" : ""}">${fmtTokens(row.tokens7d)}</span>
+                      <span style="color:var(--fg-3)"> / </span>
+                      <span class="${sort === "tokensAll" ? "lb-val-active" : ""}" style="${sort === "tokensAll" ? "" : "color:var(--fg-2)"}">${fmtTokens(row.tokensAll)}</span>
+                      ${sort === "tokens7d" || sort === "tokensAll" ? `<div class="lb-rel-bar"><span style="width:${relPct}%"></span></div>` : ""}
+                    </td>
+                    <td class="r num"><span class="badge badge-ok">${Number(row.cacheHitPct || 0).toFixed(0)}%</span></td>
+                    <td><span class="badge ${modelPillClass(row.topModel)}">${esc(row.topModel)}</span></td>
+                    <td class="r" style="color:var(--fg-3);font-size:11.5px;white-space:nowrap">${fmtAgoSec(updSec)}</td>
+                  </tr>
+                `;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Отправить свой результат в общий рейтинг</div>
+          <div class="card-sub">Строго вручную · расчёт по стандартным тарифам API · без названий проектов, чатов и путей</div>
+        </div>
+        ${
+          lb?.webUrl
+            ? `<button class="btn btn-sm" data-action="open-link" data-url="${esc(lb.webUrl)}">Веб-таблица ↗</button>`
+            : ""
+        }
+      </div>
+
+      <div class="lb-preview-grid">
+        <div class="lb-preview-stat">
+          <div class="lb-preview-k">За 7 дней</div>
+          <div class="lb-preview-v num">${fmtUsd(preview.usd7d)}</div>
+        </div>
+        <div class="lb-preview-stat">
+          <div class="lb-preview-k">За всё время</div>
+          <div class="lb-preview-v num">${fmtUsd(preview.usdAll)}</div>
+        </div>
+        <div class="lb-preview-stat">
+          <div class="lb-preview-k">Токены (7д)</div>
+          <div class="lb-preview-v num">${fmtTokens(preview.tokens7d)}</div>
+        </div>
+        <div class="lb-preview-stat">
+          <div class="lb-preview-k">Токены (всего)</div>
+          <div class="lb-preview-v num">${fmtTokens(preview.tokensAll)}</div>
+        </div>
+        <div class="lb-preview-stat">
+          <div class="lb-preview-k">Кэш-хит</div>
+          <div class="lb-preview-v num" style="color:var(--fg-ok)">${preview.cacheHitPct}%</div>
+        </div>
+        <div class="lb-preview-stat">
+          <div class="lb-preview-k">Топ модель</div>
+          <div class="lb-preview-v" title="${esc(preview.topModel)}">${esc(preview.topModel)}</div>
+        </div>
+      </div>
+
+      <div class="lb-submit-bar">
+        <input
+          class="text-input"
+          type="text"
+          maxlength="24"
+          data-field="leaderboardNickname"
+          placeholder="${esc(nickPlaceholder)}"
+          value="${esc(state.nicknameDraft)}"
+        />
+        <button class="btn btn-primary" data-action="submit-leaderboard" ${state.submittingLeaderboard ? "disabled" : ""}>
+          ${state.submittingLeaderboard ? `<span class="spinner spinner-sm"></span>` : "↑"} ${lb?.submitted ? "Обновить мой результат" : "Отправить в рейтинг"}
+        </button>
+        ${
+          lb?.submitted || lb?.me
+            ? `<button class="btn btn-danger-soft" data-action="delete-leaderboard" ${state.submittingLeaderboard ? "disabled" : ""}>Удалить меня</button>`
+            : ""
+        }
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Топ-20 участников</div>
+          <div class="card-sub">${lb?.ok ? `Всего участников: ${lb.totalParticipants} · обновлено ${fmtShortTime(lb.generatedAt)}` : "Рейтинг по стандартным API USD и токенам"}</div>
+        </div>
+        <div class="lb-board-controls">
+          <div class="seg">
+            ${sortBtns
+              .map(
+                (b) =>
+                  `<button class="seg-btn ${sort === b.id ? "active" : ""}" data-action="set-lbsort" data-val="${b.id}">${b.label}</button>`
+              )
+              .join("")}
+          </div>
+          <button class="btn btn-refresh-warm" data-action="refresh-leaderboard" ${state.loadingLeaderboard ? "disabled" : ""}>
+            ${state.loadingLeaderboard ? `<span class="spinner spinner-sm"></span>` : "↻"} Обновить
+          </button>
+        </div>
+      </div>
+      ${tableBody}
+    </div>
+  `;
+}
+
 function renderSettingsTab(snap) {
   const s = snap.settings || {};
   const pm = snap.pollMeta || {};
+  const upd = state.updateInfo || snap.updateInfo || { currentVersion: "1.1.0", status: "never" };
   const pricing = snap.pricingTable || [];
 
+  let updateBadge = `<span class="badge badge-muted">v${esc(upd.currentVersion)}</span>`;
+  let updateLine = "Проверка обновлений запускается автоматически раз в 12 часов.";
+  if (upd.status === "ok" && upd.updateAvailable) {
+    updateBadge = `<span class="badge badge-ok">Новая v${esc(upd.latestVersion)}</span>`;
+    updateLine = `Установлена v${upd.currentVersion}, на GitHub доступна v${upd.latestVersion} (проверено ${fmtDateTime(upd.checkedAt)}).`;
+  } else if (upd.status === "ok") {
+    updateBadge = `<span class="badge badge-ok">Актуально · v${esc(upd.currentVersion)}</span>`;
+    updateLine = `На GitHub v${upd.latestVersion} — у тебя последняя версия (проверено ${fmtDateTime(upd.checkedAt)}).`;
+  } else if (upd.status === "offline" || upd.status === "error") {
+    updateBadge = `<span class="badge badge-warn">Офлайн · v${esc(upd.currentVersion)}</span>`;
+    updateLine = upd.error || "Не удалось связаться с GitHub.";
+  }
+
   return `
+    <section class="settings-grid">
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">Обновления плагина</div>
+          ${updateBadge}
+        </div>
+        <div class="card-sub" style="margin-bottom:10px">${esc(updateLine)}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">
+          <button class="btn btn-primary btn-sm" data-action="check-updates" ${state.checkingUpdates ? "disabled" : ""}>
+            ${state.checkingUpdates ? `<span class="spinner spinner-sm"></span>` : "↻"} Проверить обновления
+          </button>
+          <button class="btn btn-sm" data-action="copy-update-cmd">Копировать команду git pull</button>
+          <button class="btn btn-sm" data-action="open-link" data-url="${esc(upd.repoUrl || "https://github.com/LebedevLC/antigravity-usage-limits")}">GitHub ↗</button>
+        </div>
+        <div class="cmd-box">
+          <span>${esc(upd.updateCommand || "cd ~/.gemini/config/plugins/usage-limits && git pull")}</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">URL таблицы рейтинга (опционально)</div>
+        </div>
+        <div class="card-sub" style="margin-bottom:8px">Оставь пустым для общей таблицы или укажи свой Google Apps Script Web App URL (для команды/друзей).</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <input
+            class="text-input text-input-wide mono"
+            type="url"
+            data-field="leaderboardUrl"
+            placeholder="https://script.google.com/macros/s/.../exec"
+            value="${esc(state.leaderboardUrlDraft)}"
+          />
+          <button class="btn btn-primary btn-sm" data-action="save-lb-url" ${state.savingSettings ? "disabled" : ""}>Сохранить</button>
+        </div>
+      </div>
+    </section>
+
     <section class="settings-grid">
       <div class="card">
         <div class="card-head">
@@ -1847,10 +2275,13 @@ function renderSimpleView(snap) {
       </section>
 
       <div class="simple-footer">
-        <span>Оценка USD по ценам API (редактируется в Подробном режиме)</span>
-        <button class="link-btn" data-action="set-viewmode" data-val="detailed">
-          Подробная аналитика: 5ч-кривая, карта 7×24, проекты, тарифы →
-        </button>
+        <span>Оценка USD по ценам API (v${esc((state.updateInfo || snap.updateInfo)?.currentVersion || "1.1.0")})</span>
+        <span class="footer-links">
+          <button class="link-btn" data-action="goto-leaderboard">🏆 Рейтинг Топ-20</button>
+          <button class="link-btn" data-action="set-viewmode" data-val="detailed">
+            Подробная аналитика →
+          </button>
+        </span>
       </div>
     </div>
   `;
@@ -1876,6 +2307,7 @@ function render() {
     else if (state.activeTab === "charts") bodyHtml = renderChartsTab(snap);
     else if (state.activeTab === "heatmap") bodyHtml = renderHeatmapTab(snap);
     else if (state.activeTab === "breakdown") bodyHtml = renderBreakdownTab(snap);
+    else if (state.activeTab === "leaderboard") bodyHtml = renderLeaderboardTab(snap);
     else if (state.activeTab === "settings") bodyHtml = renderSettingsTab(snap);
   }
 
@@ -1908,7 +2340,21 @@ document.getElementById("root")?.addEventListener("click", (ev) => {
       state.viewMode = mode;
       render();
       saveSettings({ viewMode: mode });
+      if (mode === "detailed" && state.activeTab === "leaderboard" && !state.leaderboard) {
+        loadLeaderboard();
+      }
     }
+  } else if (action === "goto-leaderboard") {
+    state.viewMode = "detailed";
+    state.activeTab = "leaderboard";
+    render();
+    saveSettings({ viewMode: "detailed", activeTab: "leaderboard" });
+    loadLeaderboard();
+  } else if (action === "goto-updates") {
+    state.viewMode = "detailed";
+    state.activeTab = "settings";
+    render();
+    saveSettings({ viewMode: "detailed", activeTab: "settings" });
   } else if (action === "set-simpleright") {
     state.simpleRightChart = btn.dataset.val === "quota" ? "quota" : "hours";
     render();
@@ -1918,6 +2364,7 @@ document.getElementById("root")?.addEventListener("click", (ev) => {
       state.activeTab = tab;
       render();
       saveSettings({ activeTab: tab });
+      if (tab === "leaderboard") loadLeaderboard();
     }
   } else if (action === "set-range") {
     const v = Number(btn.dataset.val);
@@ -1940,10 +2387,44 @@ document.getElementById("root")?.addEventListener("click", (ev) => {
     saveSettings({ customPrices: state.priceDraft }, "Тарифы сохранены и пересчитаны");
   } else if (action === "reset-prices") {
     saveSettings({ resetPrices: true }, "Тарифы сброшены по умолчанию");
+  } else if (action === "check-updates") {
+    checkUpdatesNow();
+  } else if (action === "copy-update-cmd") {
+    const cmd = (state.updateInfo || state.snapshot?.updateInfo)?.updateCommand || "cd ~/.gemini/config/plugins/usage-limits && git pull";
+    copyText(cmd, "Команда обновления скопирована");
+  } else if (action === "open-link") {
+    openExternalUrl(btn.dataset.url);
+  } else if (action === "refresh-leaderboard") {
+    loadLeaderboard();
+  } else if (action === "set-lbsort") {
+    const sort = btn.dataset.val;
+    saveSettings({ leaderboardSort: sort });
+    loadLeaderboard(sort);
+  } else if (action === "submit-leaderboard") {
+    submitLeaderboardNow();
+  } else if (action === "delete-leaderboard") {
+    deleteLeaderboardNow();
+  } else if (action === "save-lb-url") {
+    const trimmed = String(state.leaderboardUrlDraft || "").trim();
+    if (trimmed !== "" && !GAS_EXEC_RE.test(trimmed)) {
+      showToast("Разрешён только URL вида https://script.google.com/macros/s/.../exec");
+      return;
+    }
+    saveSettings({ leaderboardUrl: trimmed }, "URL таблицы рейтинга сохранён");
+    state.leaderboard = null;
   }
 });
 
 document.getElementById("root")?.addEventListener("input", (ev) => {
+  const fieldEl = ev.target.closest("[data-field]");
+  if (fieldEl) {
+    if (fieldEl.dataset.field === "leaderboardNickname") {
+      state.nicknameDraft = fieldEl.value;
+    } else if (fieldEl.dataset.field === "leaderboardUrl") {
+      state.leaderboardUrlDraft = fieldEl.value;
+    }
+    return;
+  }
   const inp = ev.target.closest(".price-input");
   if (!inp) return;
   const key = inp.dataset.pkey;

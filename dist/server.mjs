@@ -240,10 +240,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path5) {
-  if (!path5)
+function getElementAtPath(obj, path7) {
+  if (!path7)
     return obj;
-  return path5.reduce((acc, key) => acc?.[key], obj);
+  return path7.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -492,11 +492,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path5, issues) {
+function prefixIssues(path7, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path5);
+    iss.path.unshift(path7);
     return iss;
   });
 }
@@ -685,7 +685,7 @@ function treeifyError(error40, _mapper) {
     return issue2.message;
   };
   const result = { errors: [] };
-  const processError = (error41, path5 = []) => {
+  const processError = (error41, path7 = []) => {
     var _a, _b;
     for (const issue2 of error41.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
@@ -695,7 +695,7 @@ function treeifyError(error40, _mapper) {
       } else if (issue2.code === "invalid_element") {
         processError({ issues: issue2.issues }, issue2.path);
       } else {
-        const fullpath = [...path5, ...issue2.path];
+        const fullpath = [...path7, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -725,9 +725,9 @@ function treeifyError(error40, _mapper) {
   processError(error40);
   return result;
 }
-function toDotPath(path5) {
+function toDotPath(path7) {
   const segs = [];
-  for (const seg of path5) {
+  for (const seg of path7) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -14877,8 +14877,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path5) {
-      let input = path5;
+    function removeDotSegments(path7) {
+      let input = path7;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -14952,11 +14952,11 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path5) {
-      if (path5 === "" || path5[0] === "/") {
-        return removeDotSegments(path5);
+    function removeDotSegmentsRelative(path7) {
+      if (path7 === "" || path7[0] === "/") {
+        return removeDotSegments(path7);
       }
-      const segments = path5.split("/");
+      const segments = path7.split("/");
       const last = segments.length - 1;
       const output = [];
       let trailingDirectory = false;
@@ -15319,8 +15319,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path5 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path5 && path5 !== "/" ? path5 : void 0;
+        const path7 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path7 && path7 !== "/" ? path7 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -18872,7 +18872,7 @@ var require_dist = __commonJS({
 
 // server/index.mjs
 import fs4 from "node:fs/promises";
-import path4 from "node:path";
+import path6 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // node_modules/zod/v3/external.js
@@ -19353,8 +19353,8 @@ function getErrorMap() {
 
 // node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path5, errorMaps, issueData } = params;
-  const fullPath = [...path5, ...issueData.path || []];
+  const { data, path: path7, errorMaps, issueData } = params;
+  const fullPath = [...path7, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -19470,11 +19470,11 @@ var errorUtil;
 
 // node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path5, key) {
+  constructor(parent, value, path7, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path5;
+    this._path = path7;
     this._key = key;
   }
   get path() {
@@ -23058,11 +23058,11 @@ function normalizeObjectSchema(schema) {
   }
   return void 0;
 }
-function getDotPath(path5) {
-  if (path5.length === 0) {
+function getDotPath(path7) {
+  if (path7.length === 0) {
     return "object root";
   }
-  return path5.reduce((acc, seg, index) => {
+  return path7.reduce((acc, seg, index) => {
     if (index === 0) {
       return String(seg);
     }
@@ -29092,6 +29092,7 @@ function calcStepCost(inTok, cacheTok, outTok, priceEntry) {
 }
 
 // server/settings.mjs
+var GAS_EXEC_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]{20,140}\/exec$/;
 var DEFAULT_SETTINGS = {
   viewMode: "simple",
   // "simple" | "detailed"
@@ -29108,7 +29109,12 @@ var DEFAULT_SETTINGS = {
   poolFilter: "all",
   // "all" | "gemini" | "3p"
   activeTab: "overview",
-  // "overview" | "charts" | "heatmap" | "breakdown" | "settings"
+  // "overview" | "charts" | "heatmap" | "breakdown" | "leaderboard" | "settings"
+  leaderboardNickname: "",
+  leaderboardSort: "usd7d",
+  // "usd7d" | "usdAll" | "tokens7d" | "tokensAll"
+  leaderboardUrl: "",
+  // optional custom Google Apps Script Web App URL
   customPrices: {}
   // { [priceKey]: { input, cacheRead, output } }
 };
@@ -29166,8 +29172,20 @@ function sanitizeSettings(raw) {
   if (["all", "gemini", "3p"].includes(raw.poolFilter)) {
     s.poolFilter = raw.poolFilter;
   }
-  if (["overview", "charts", "heatmap", "breakdown", "settings"].includes(raw.activeTab)) {
+  if (["overview", "charts", "heatmap", "breakdown", "leaderboard", "settings"].includes(raw.activeTab)) {
     s.activeTab = raw.activeTab;
+  }
+  if (typeof raw.leaderboardNickname === "string") {
+    s.leaderboardNickname = raw.leaderboardNickname.replace(/[^a-zA-Z0-9\u0400-\u04FF _.#-]/g, "").replace(/^[=+\-@.]+/, "").replace(/\s+/g, " ").trim().slice(0, 24);
+  }
+  if (["usd7d", "usdAll", "tokens7d", "tokensAll"].includes(raw.leaderboardSort)) {
+    s.leaderboardSort = raw.leaderboardSort;
+  }
+  if (typeof raw.leaderboardUrl === "string") {
+    const trimmed = raw.leaderboardUrl.trim();
+    if (trimmed === "" || GAS_EXEC_URL_RE.test(trimmed)) {
+      s.leaderboardUrl = trimmed;
+    }
   }
   s.customPrices = sanitizeCustomPrices(raw.customPrices);
   return s;
@@ -30636,9 +30654,515 @@ function buildUsageSnapshot({
   };
 }
 
+// server/updater.mjs
+import fsp3 from "node:fs/promises";
+import path4 from "node:path";
+var REMOTE_MANIFEST_URL = "https://raw.githubusercontent.com/LebedevLC/antigravity-usage-limits/main/plugin.json";
+var REPO_URL = "https://github.com/LebedevLC/antigravity-usage-limits";
+var UPDATE_CMD = "cd ~/.gemini/config/plugins/usage-limits && git pull";
+var CACHE_TTL_MS = 12 * 36e5;
+var FETCH_TIMEOUT_MS = 1e4;
+var MAX_MANIFEST_BYTES = 64 * 1024;
+var STRICT_SEMVER_RE = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+function compareSemver(a, b) {
+  const pa = String(a || "0.0.0").replace(/^v/i, "").split(".").map((x) => parseInt(x, 10) || 0);
+  const pb = String(b || "0.0.0").replace(/^v/i, "").split(".").map((x) => parseInt(x, 10) || 0);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+var UpdateChecker = class {
+  constructor({ pluginRoot, dataDir: dataDir2 }) {
+    this.pluginRoot = pluginRoot;
+    this.dataDir = dataDir2;
+    this.cachePath = path4.join(dataDir2, "update-check.json");
+    this.currentVersion = "1.1.0";
+    this.state = null;
+    this.inFlight = null;
+    this.loaded = false;
+  }
+  async ensureLoaded() {
+    if (this.loaded) return;
+    this.loaded = true;
+    try {
+      const manifestRaw = await fsp3.readFile(path4.join(this.pluginRoot, "plugin.json"), "utf8");
+      const manifest = JSON.parse(manifestRaw);
+      if (manifest?.version) this.currentVersion = String(manifest.version);
+    } catch {
+    }
+    try {
+      const cacheRaw = await fsp3.readFile(this.cachePath, "utf8");
+      const parsed = JSON.parse(cacheRaw);
+      if (parsed && typeof parsed === "object") {
+        this.state = {
+          ...parsed,
+          currentVersion: this.currentVersion,
+          updateAvailable: Boolean(parsed.latestVersion) && compareSemver(parsed.latestVersion, this.currentVersion) > 0
+        };
+      }
+    } catch {
+      this.state = null;
+    }
+  }
+  getInfo() {
+    const base = {
+      currentVersion: this.currentVersion,
+      latestVersion: this.state?.latestVersion || null,
+      updateAvailable: Boolean(
+        this.state?.latestVersion && compareSemver(this.state.latestVersion, this.currentVersion) > 0
+      ),
+      checkedAt: this.state?.checkedAt || null,
+      status: this.state?.status || "never",
+      // "ok" | "offline" | "error" | "never"
+      error: this.state?.error || null,
+      inFlight: Boolean(this.inFlight),
+      repoUrl: REPO_URL,
+      updateCommand: UPDATE_CMD
+    };
+    return base;
+  }
+  async checkNow({ force = false } = {}) {
+    await this.ensureLoaded();
+    if (!force && this.state?.checkedAt) {
+      const age = Date.now() - Date.parse(this.state.checkedAt);
+      if (Number.isFinite(age) && age >= 0 && age < CACHE_TTL_MS && this.state.status === "ok") {
+        return this.getInfo();
+      }
+    }
+    if (this.inFlight) return await this.inFlight;
+    const run = async () => {
+      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      try {
+        let remoteManifest;
+        if (process.env.USAGE_LIMITS_MOCK_REMOTE_MANIFEST) {
+          remoteManifest = JSON.parse(process.env.USAGE_LIMITS_MOCK_REMOTE_MANIFEST);
+        } else {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+          try {
+            const res = await fetch(REMOTE_MANIFEST_URL, {
+              headers: { "Cache-Control": "no-cache" },
+              referrerPolicy: "no-referrer",
+              signal: controller.signal
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const buf = await res.arrayBuffer();
+            if (buf.byteLength > MAX_MANIFEST_BYTES) {
+              throw new Error("\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u0431\u043E\u043B\u044C\u0448\u043E\u0439 \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u044B\u0439 plugin.json");
+            }
+            remoteManifest = JSON.parse(new TextDecoder("utf-8").decode(buf));
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+        const latestVersion = String(remoteManifest?.version || "").trim();
+        if (!STRICT_SEMVER_RE.test(latestVersion)) {
+          throw new Error("\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 \u0444\u043E\u0440\u043C\u0430\u0442 \u0432\u0435\u0440\u0441\u0438\u0438 \u0432 \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u043E\u043C plugin.json");
+        }
+        this.state = {
+          currentVersion: this.currentVersion,
+          latestVersion,
+          updateAvailable: compareSemver(latestVersion, this.currentVersion) > 0,
+          checkedAt: nowIso,
+          status: "ok",
+          error: null
+        };
+        await fsp3.mkdir(this.dataDir, { recursive: true });
+        await fsp3.writeFile(this.cachePath, JSON.stringify(this.state, null, 2) + "\n", "utf8");
+      } catch (err) {
+        const msg = String(err?.message || err || "\u041E\u0448\u0438\u0431\u043A\u0430 \u0441\u0435\u0442\u0438");
+        const isAbort = err?.name === "AbortError" || /fetch failed|enotfound|econn|network|timeout/i.test(msg);
+        this.state = {
+          ...this.state || {},
+          currentVersion: this.currentVersion,
+          checkedAt: this.state?.checkedAt || nowIso,
+          status: isAbort ? "offline" : "error",
+          error: isAbort ? "\u041D\u0435\u0442 \u0441\u0435\u0442\u0438 \u0438\u043B\u0438 \u0442\u0430\u0439\u043C\u0430\u0443\u0442 GitHub" : msg.slice(0, 140)
+        };
+      } finally {
+        this.inFlight = null;
+      }
+      return this.getInfo();
+    };
+    this.inFlight = run();
+    return await this.inFlight;
+  }
+  startAutoCheck() {
+    if (process.env.AGY_DISABLE_AUTO_POLL === "1") return;
+    const t = setTimeout(() => {
+      this.checkNow({ force: false }).catch(() => {
+      });
+    }, 3500);
+    t.unref?.();
+  }
+};
+
+// server/leaderboard.mjs
+import crypto from "node:crypto";
+import fsp4 from "node:fs/promises";
+import path5 from "node:path";
+var DEFAULT_LEADERBOARD_URL = "https://script.google.com/macros/s/AKfycbwvC425ZqwX7HwymUKWzIoA920kWBHbWzzrym_M6FG5HNnGA15g8kj9WudazQG6BFVQfg/exec";
+var LEADERBOARD_WEB_URL = "https://lebedevlc.github.io/antigravity-usage-limits/";
+var FETCH_TIMEOUT_MS2 = 12e3;
+var MAX_RESPONSE_BYTES = 256 * 1024;
+var DAY_MS2 = 864e5;
+function validateNicknameClient(raw) {
+  const input = String(raw || "").trim();
+  if (!input) return { ok: true, value: "" };
+  if (/^[=+\-@]/.test(input)) {
+    return { ok: false, error: "\u041D\u0438\u043A \u043D\u0435 \u043C\u043E\u0436\u0435\u0442 \u043D\u0430\u0447\u0438\u043D\u0430\u0442\u044C\u0441\u044F \u0441\u043E \u0437\u043D\u0430\u043A\u043E\u0432 =, +, -, @" };
+  }
+  if (/(https?:|www\.|t\.me\b|@[a-zA-Z0-9_]{2,}|\.(ru|com|org|net|io|gg|me|xyz|dev|app|site|info|su|tv|cc)\b)/i.test(
+    input
+  )) {
+    return { ok: false, error: "\u0421\u0441\u044B\u043B\u043A\u0438, \u0434\u043E\u043C\u0435\u043D\u044B \u0438 @-\u0443\u043F\u043E\u043C\u0438\u043D\u0430\u043D\u0438\u044F \u0432 \u043D\u0438\u043A\u0435 \u0437\u0430\u043F\u0440\u0435\u0449\u0435\u043D\u044B" };
+  }
+  const clean = input.replace(/[^a-zA-Z0-9\u0400-\u04FF _.#-]/g, "").replace(/\s+/g, " ").replace(/^[=+\-@.]+/, "").trim().slice(0, 24);
+  return { ok: true, value: clean };
+}
+async function readJsonBounded(res, maxBytes = MAX_RESPONSE_BYTES) {
+  const buf = await res.arrayBuffer();
+  if (buf.byteLength > maxBytes) {
+    throw new Error("\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u0431\u043E\u043B\u044C\u0448\u043E\u0439 \u043E\u0442\u0432\u0435\u0442 \u0441\u0435\u0440\u0432\u0435\u0440\u0430");
+  }
+  const text = new TextDecoder("utf-8").decode(buf);
+  return JSON.parse(text);
+}
+function deriveScopedToken(baseToken, apiUrl) {
+  return crypto.createHash("sha256").update(`${baseToken}:${apiUrl}`).digest("hex").slice(0, 48);
+}
+function startOfLocalDayMs2(ms) {
+  const d2 = new Date(ms);
+  return new Date(d2.getFullYear(), d2.getMonth(), d2.getDate()).getTime();
+}
+function roundUsd2(n) {
+  return Number((Number(n) || 0).toFixed(2));
+}
+function roundPct2(n) {
+  return Number((Number(n) || 0).toFixed(1));
+}
+function computeStandardizedStats(transcripts, nowMs = Date.now()) {
+  const todayStart = startOfLocalDayMs2(nowMs);
+  const cutoff7d = todayStart - 6 * DAY_MS2;
+  let usd7d = 0;
+  let usdAll = 0;
+  let tokens7d = 0;
+  let tokensAll = 0;
+  let in7d = 0;
+  let cache7d = 0;
+  let steps7d = 0;
+  let stepsAll = 0;
+  const modelUsd7d = /* @__PURE__ */ new Map();
+  const modelUsdAll = /* @__PURE__ */ new Map();
+  for (const tr of transcripts || []) {
+    for (const ev of tr.events || []) {
+      const defPrice = DEFAULT_PRICING[ev.priceKey] || DEFAULT_PRICING.unknown;
+      const cost = calcStepCost(ev.inTok, ev.cacheTok, ev.outTok, defPrice);
+      const totalTok = ev.inTok + ev.cacheTok + ev.outTok;
+      usdAll += cost.actualUsd;
+      tokensAll += totalTok;
+      stepsAll += 1;
+      modelUsdAll.set(ev.priceKey, (modelUsdAll.get(ev.priceKey) || 0) + cost.actualUsd);
+      if (ev.tsMs >= cutoff7d) {
+        usd7d += cost.actualUsd;
+        tokens7d += totalTok;
+        in7d += ev.inTok;
+        cache7d += ev.cacheTok;
+        steps7d += 1;
+        modelUsd7d.set(ev.priceKey, (modelUsd7d.get(ev.priceKey) || 0) + cost.actualUsd);
+      }
+    }
+  }
+  const pickTopModel = (map2) => {
+    let bestKey = null;
+    let bestVal = -1;
+    for (const [k2, v2] of map2.entries()) {
+      if (v2 > bestVal) {
+        bestVal = v2;
+        bestKey = k2;
+      }
+    }
+    if (!bestKey) return "\u2014";
+    return DEFAULT_PRICING[bestKey]?.label || bestKey;
+  };
+  const totalIn7d = in7d + cache7d;
+  const cacheHitPct = totalIn7d > 0 ? roundPct2(cache7d / totalIn7d * 100) : 0;
+  const topModel = modelUsd7d.size > 0 ? pickTopModel(modelUsd7d) : pickTopModel(modelUsdAll);
+  return {
+    usd7d: roundUsd2(usd7d),
+    usdAll: roundUsd2(usdAll),
+    tokens7d,
+    tokensAll,
+    cacheHitPct,
+    steps7d,
+    stepsAll,
+    topModel
+  };
+}
+var LeaderboardClient = class {
+  constructor({ dataDir: dataDir2 }) {
+    this.dataDir = dataDir2;
+    this.authPath = path5.join(dataDir2, "leaderboard-auth.json");
+    this.authCache = null;
+    this.lastBoard = null;
+    this.lastSubmittedAt = null;
+  }
+  async getOrCreateAuth() {
+    if (this.authCache) return this.authCache;
+    try {
+      const raw = await fsp4.readFile(this.authPath, "utf8");
+      const parsed = JSON.parse(raw);
+      if (parsed?.clientId && parsed?.editToken) {
+        this.authCache = {
+          clientId: String(parsed.clientId),
+          editToken: String(parsed.editToken),
+          submitted: Boolean(parsed.submitted),
+          lastSubmittedAt: parsed.lastSubmittedAt || null
+        };
+        this.lastSubmittedAt = this.authCache.lastSubmittedAt;
+        return this.authCache;
+      }
+    } catch {
+    }
+    const fresh = {
+      clientId: crypto.randomUUID(),
+      editToken: crypto.randomBytes(24).toString("hex"),
+      submitted: false,
+      lastSubmittedAt: null
+    };
+    await fsp4.mkdir(this.dataDir, { recursive: true });
+    await fsp4.writeFile(this.authPath, JSON.stringify(fresh, null, 2) + "\n", {
+      encoding: "utf8",
+      mode: 384
+    });
+    this.authCache = fresh;
+    return fresh;
+  }
+  async markSubmitted(submitted) {
+    const auth = await this.getOrCreateAuth();
+    auth.submitted = Boolean(submitted);
+    auth.lastSubmittedAt = submitted ? (/* @__PURE__ */ new Date()).toISOString() : null;
+    this.lastSubmittedAt = auth.lastSubmittedAt;
+    await fsp4.mkdir(this.dataDir, { recursive: true });
+    await fsp4.writeFile(this.authPath, JSON.stringify(auth, null, 2) + "\n", {
+      encoding: "utf8",
+      mode: 384
+    });
+  }
+  resolveApiUrl(settings) {
+    const override = String(settings?.leaderboardUrl || "").trim();
+    if (override && GAS_EXEC_URL_RE.test(override)) return override;
+    if (process.env.USAGE_LIMITS_LEADERBOARD_URL) {
+      const envUrl = process.env.USAGE_LIMITS_LEADERBOARD_URL.trim();
+      if (GAS_EXEC_URL_RE.test(envUrl) || process.env.USAGE_LIMITS_MOCK_LEADERBOARD_GET) {
+        return envUrl;
+      }
+    }
+    return DEFAULT_LEADERBOARD_URL;
+  }
+  getDefaultNicknameHint(clientId) {
+    const tag = String(clientId || "0000").replace(/[^a-zA-Z0-9]/g, "").slice(0, 4).toUpperCase();
+    return `Pilot #${tag}`;
+  }
+  async fetchTop({ settings, transcripts, sort = "usd7d", limit = 20 }) {
+    const auth = await this.getOrCreateAuth();
+    const myPreview = computeStandardizedStats(transcripts);
+    const apiUrl = this.resolveApiUrl(settings);
+    const webUrl = apiUrl && apiUrl !== DEFAULT_LEADERBOARD_URL ? `${LEADERBOARD_WEB_URL}?api=${encodeURIComponent(apiUrl)}` : LEADERBOARD_WEB_URL;
+    const baseMeta = {
+      configured: Boolean(apiUrl),
+      apiUrl: apiUrl || null,
+      webUrl,
+      defaultNickname: this.getDefaultNicknameHint(auth.clientId),
+      submitted: Boolean(auth.submitted),
+      lastSubmittedAt: auth.lastSubmittedAt || null,
+      myPreview
+    };
+    if (!apiUrl) {
+      return {
+        ...baseMeta,
+        ok: false,
+        status: "not_configured",
+        error: "URL \u0442\u0430\u0431\u043B\u0438\u0446\u044B \u0440\u0435\u0439\u0442\u0438\u043D\u0433\u0430 \u0435\u0449\u0451 \u043D\u0435 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0451\u043D (\u043C\u043E\u0436\u043D\u043E \u0443\u043A\u0430\u0437\u0430\u0442\u044C \u0441\u0432\u043E\u0439 Apps Script URL \u0432 \u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445).",
+        sort,
+        totalParticipants: 0,
+        items: [],
+        me: null
+      };
+    }
+    try {
+      let data;
+      if (process.env.USAGE_LIMITS_MOCK_LEADERBOARD_GET) {
+        data = JSON.parse(process.env.USAGE_LIMITS_MOCK_LEADERBOARD_GET);
+      } else {
+        const sep = apiUrl.includes("?") ? "&" : "?";
+        const url2 = `${apiUrl}${sep}action=top&sort=${encodeURIComponent(sort)}&limit=${encodeURIComponent(
+          String(limit)
+        )}&clientId=${encodeURIComponent(auth.clientId)}`;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS2);
+        try {
+          const res = await fetch(url2, {
+            redirect: "follow",
+            referrerPolicy: "no-referrer",
+            signal: controller.signal
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          data = await readJsonBounded(res);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      if (!data?.ok) {
+        throw new Error(data?.error || "\u0421\u0435\u0440\u0432\u0435\u0440 \u0440\u0435\u0439\u0442\u0438\u043D\u0433\u0430 \u0432\u0435\u0440\u043D\u0443\u043B \u043E\u0448\u0438\u0431\u043A\u0443");
+      }
+      const result = {
+        ...baseMeta,
+        ok: true,
+        status: "ok",
+        error: null,
+        sort: data.sort || sort,
+        totalParticipants: Number(data.totalParticipants) || 0,
+        generatedAt: data.generatedAt || (/* @__PURE__ */ new Date()).toISOString(),
+        items: Array.isArray(data.items) ? data.items : [],
+        me: data.me || null
+      };
+      this.lastBoard = result;
+      return result;
+    } catch (err) {
+      const msg = String(err?.message || err || "\u041E\u0448\u0438\u0431\u043A\u0430 \u0441\u0435\u0442\u0438");
+      const offline = err?.name === "AbortError" || /fetch failed|enotfound|econn|network|timeout/i.test(msg);
+      return {
+        ...this.lastBoard || {},
+        ...baseMeta,
+        ok: false,
+        status: offline ? "offline" : "error",
+        error: offline ? "\u041D\u0435\u0442 \u0441\u0432\u044F\u0437\u0438 \u0441 \u0442\u0430\u0431\u043B\u0438\u0446\u0435\u0439 \u0440\u0435\u0439\u0442\u0438\u043D\u0433\u0430 (\u043E\u0444\u043B\u0430\u0439\u043D \u0438\u043B\u0438 \u0442\u0430\u0439\u043C\u0430\u0443\u0442)" : msg.slice(0, 160),
+        sort,
+        totalParticipants: this.lastBoard?.totalParticipants || 0,
+        items: this.lastBoard?.items || [],
+        me: this.lastBoard?.me || null
+      };
+    }
+  }
+  async submit({ settings, transcripts, nickname = "", sort = "usd7d" }) {
+    const auth = await this.getOrCreateAuth();
+    const apiUrl = this.resolveApiUrl(settings);
+    const stats = computeStandardizedStats(transcripts);
+    if (!apiUrl) {
+      return {
+        ok: false,
+        error: "\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0443\u043A\u0430\u0436\u0438 URL Google Apps Script \u0432 \u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445 \u0438\u043B\u0438 \u0434\u043E\u0436\u0434\u0438\u0441\u044C \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F \u043E\u0431\u0449\u0435\u0439 \u0442\u0430\u0431\u043B\u0438\u0446\u044B."
+      };
+    }
+    if (stats.tokensAll === 0 && stats.usdAll === 0) {
+      return {
+        ok: false,
+        error: "\u041F\u043E\u043A\u0430 \u043D\u0435\u0442 \u0434\u0430\u043D\u043D\u044B\u0445 \u043E \u0440\u0430\u0441\u0445\u043E\u0434\u0435 \u0442\u043E\u043A\u0435\u043D\u043E\u0432 \u0434\u043B\u044F \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0438."
+      };
+    }
+    const nickCheck = validateNicknameClient(nickname);
+    if (!nickCheck.ok) {
+      return { ok: false, error: nickCheck.error };
+    }
+    const payload = {
+      action: "submit",
+      clientId: auth.clientId,
+      editToken: deriveScopedToken(auth.editToken, apiUrl),
+      nickname: nickCheck.value,
+      sort,
+      ...stats
+    };
+    try {
+      let data;
+      if (process.env.USAGE_LIMITS_MOCK_LEADERBOARD_POST) {
+        data = JSON.parse(process.env.USAGE_LIMITS_MOCK_LEADERBOARD_POST);
+      } else {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS2);
+        try {
+          const res = await fetch(apiUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(payload),
+            redirect: "follow",
+            referrerPolicy: "no-referrer",
+            signal: controller.signal
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          data = await readJsonBounded(res);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      if (!data?.ok) {
+        return {
+          ok: false,
+          throttled: Boolean(data?.throttled),
+          error: data?.error || "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442"
+        };
+      }
+      await this.markSubmitted(true);
+      const board = await this.fetchTop({ settings, transcripts, sort });
+      return {
+        ok: true,
+        me: data.me || board.me || null,
+        board
+      };
+    } catch (err) {
+      const msg = String(err?.message || err || "\u041E\u0448\u0438\u0431\u043A\u0430 \u0441\u0435\u0442\u0438");
+      return {
+        ok: false,
+        error: err?.name === "AbortError" ? "\u0422\u0430\u0439\u043C\u0430\u0443\u0442 \u043E\u0442\u043F\u0440\u0430\u0432\u043A\u0438 \u0432 \u0440\u0435\u0439\u0442\u0438\u043D\u0433" : msg.slice(0, 160)
+      };
+    }
+  }
+  async deleteMine({ settings, transcripts, sort = "usd7d" }) {
+    const auth = await this.getOrCreateAuth();
+    const apiUrl = this.resolveApiUrl(settings);
+    if (!apiUrl) return { ok: false, error: "URL \u0440\u0435\u0439\u0442\u0438\u043D\u0433\u0430 \u043D\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D" };
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS2);
+      let data;
+      try {
+        const res = await fetch(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "delete",
+            clientId: auth.clientId,
+            editToken: deriveScopedToken(auth.editToken, apiUrl)
+          }),
+          redirect: "follow",
+          referrerPolicy: "no-referrer",
+          signal: controller.signal
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        data = await readJsonBounded(res);
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!data?.ok) {
+        return { ok: false, error: data?.error || "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0443\u0434\u0430\u043B\u0438\u0442\u044C \u0437\u0430\u043F\u0438\u0441\u044C" };
+      }
+      await this.markSubmitted(false);
+      const board = await this.fetchTop({ settings, transcripts, sort });
+      return { ok: true, deleted: Boolean(data.deleted), board };
+    } catch (err) {
+      return { ok: false, error: String(err?.message || err).slice(0, 160) };
+    }
+  }
+};
+
 // server/index.mjs
-var __dirname = path4.dirname(fileURLToPath(import.meta.url));
-var PLUGIN_ROOT = path4.resolve(__dirname, "..");
+var __dirname = path6.dirname(fileURLToPath(import.meta.url));
+var PLUGIN_ROOT = path6.resolve(__dirname, "..");
 var APP_URI = "ui://usage-limits/app.html";
 function parseCliArgs(argv) {
   let dataDir2 = null;
@@ -30661,6 +31185,13 @@ var quotaPoller = new QuotaPoller({
   settingsStore,
   transcriptScanner
 });
+var updateChecker = new UpdateChecker({
+  pluginRoot: PLUGIN_ROOT,
+  dataDir
+});
+var leaderboardClient = new LeaderboardClient({
+  dataDir
+});
 function fmtUsd(v2) {
   const n = Number(v2) || 0;
   if (n >= 100) return `$${n.toFixed(1)}`;
@@ -30678,7 +31209,8 @@ async function computeSnapshot(overrides = {}) {
   const [settings, transcripts] = await Promise.all([
     settingsStore.load(),
     transcriptScanner.scanAll(),
-    quotaPoller.ensureLoaded()
+    quotaPoller.ensureLoaded(),
+    updateChecker.ensureLoaded()
   ]);
   const effectiveSettings = {
     ...settings,
@@ -30686,12 +31218,16 @@ async function computeSnapshot(overrides = {}) {
     ...overrides.poolFilter !== void 0 ? { poolFilter: overrides.poolFilter } : {},
     ...overrides.quotaChartRange !== void 0 ? { quotaChartRange: overrides.quotaChartRange } : {}
   };
-  return buildUsageSnapshot({
+  const base = buildUsageSnapshot({
     transcripts,
     quotaHistory: quotaPoller.getHistory(),
     pollMeta: quotaPoller.getStatusMeta(effectiveSettings),
     settings: effectiveSettings
   });
+  return {
+    ...base,
+    updateInfo: updateChecker.getInfo()
+  };
 }
 function buildModelSummaryText(snap) {
   const parts = [];
@@ -30722,7 +31258,7 @@ function buildModelSummaryText(snap) {
 }
 async function loadAppHtml() {
   const overridePath = process.env.USAGE_LIMITS_APP_HTML;
-  const htmlPath = overridePath && overridePath.trim() ? overridePath.trim() : path4.join(PLUGIN_ROOT, "dist", "app.html");
+  const htmlPath = overridePath && overridePath.trim() ? overridePath.trim() : path6.join(PLUGIN_ROOT, "dist", "app.html");
   return await fs4.readFile(htmlPath, "utf8");
 }
 var server = new McpServer(
@@ -30887,7 +31423,10 @@ K3(
       quotaChartRange: external_exports.enum(["24h", "7d", "30d"]).optional(),
       metric: external_exports.enum(["usd", "tokens"]).optional(),
       poolFilter: external_exports.enum(["all", "gemini", "3p"]).optional(),
-      activeTab: external_exports.enum(["overview", "charts", "heatmap", "breakdown", "settings"]).optional(),
+      activeTab: external_exports.enum(["overview", "charts", "heatmap", "breakdown", "leaderboard", "settings"]).optional(),
+      leaderboardNickname: external_exports.string().optional(),
+      leaderboardSort: external_exports.enum(["usd7d", "usdAll", "tokens7d", "tokensAll"]).optional(),
+      leaderboardUrl: external_exports.string().optional(),
       customPrices: external_exports.record(
         external_exports.object({
           input: external_exports.number().optional(),
@@ -30915,9 +31454,136 @@ K3(
     };
   }
 );
+K3(
+  server,
+  "check_plugin_updates",
+  {
+    title: "\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044F \u043F\u043B\u0430\u0433\u0438\u043D\u0430",
+    description: "App-only: \u0441\u0440\u0430\u0432\u043D\u0438\u0432\u0430\u0435\u0442 \u043B\u043E\u043A\u0430\u043B\u044C\u043D\u0443\u044E \u0432\u0435\u0440\u0441\u0438\u044E plugin.json \u0441 \u0430\u043A\u0442\u0443\u0430\u043B\u044C\u043D\u043E\u0439 \u0432\u0435\u0440\u0441\u0438\u0435\u0439 \u043D\u0430 GitHub.",
+    inputSchema: {
+      force: external_exports.boolean().optional()
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"]
+      }
+    }
+  },
+  async (args) => {
+    const updateInfo = await updateChecker.checkNow({ force: args?.force !== false });
+    return {
+      content: [{ type: "text", text: updateInfo.updateAvailable ? "update_available" : "up_to_date" }],
+      structuredContent: { updateInfo }
+    };
+  }
+);
+K3(
+  server,
+  "get_leaderboard",
+  {
+    title: "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0442\u0430\u0431\u043B\u0438\u0446\u0443 \u0440\u0435\u0439\u0442\u0438\u043D\u0433\u0430",
+    description: "App-only: \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u0435\u0442 \u0422\u043E\u043F-20 \u0440\u0435\u0439\u0442\u0438\u043D\u0433\u0430 \u0438 \u0444\u043E\u0440\u043C\u0438\u0440\u0443\u0435\u0442 \u043F\u0440\u0435\u0432\u044C\u044E \u0441\u0442\u0430\u043D\u0434\u0430\u0440\u0442\u043D\u044B\u0445 \u0446\u0438\u0444\u0440 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F.",
+    inputSchema: {
+      sort: external_exports.enum(["usd7d", "usdAll", "tokens7d", "tokensAll"]).optional(),
+      limit: external_exports.number().optional()
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"]
+      }
+    }
+  },
+  async (args) => {
+    const [settings, transcripts] = await Promise.all([
+      settingsStore.load(),
+      transcriptScanner.scanAll()
+    ]);
+    const sort = args?.sort || settings.leaderboardSort || "usd7d";
+    const limit = Math.max(5, Math.min(50, Number(args?.limit) || 20));
+    const board = await leaderboardClient.fetchTop({ settings, transcripts, sort, limit });
+    return {
+      content: [{ type: "text", text: board.ok ? "ok" : board.status || "error" }],
+      structuredContent: { leaderboard: board }
+    };
+  }
+);
+K3(
+  server,
+  "submit_leaderboard",
+  {
+    title: "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u0432 \u0440\u0435\u0439\u0442\u0438\u043D\u0433",
+    description: "App-only: \u0434\u043E\u0431\u0440\u043E\u0432\u043E\u043B\u044C\u043D\u043E \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u044F\u0435\u0442 \u0430\u0433\u0440\u0435\u0433\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435 \u0446\u0438\u0444\u0440\u044B \u0440\u0430\u0441\u0445\u043E\u0434\u0430 \u043F\u043E \u0441\u0442\u0430\u043D\u0434\u0430\u0440\u0442\u043D\u044B\u043C \u0442\u0430\u0440\u0438\u0444\u0430\u043C.",
+    inputSchema: {
+      nickname: external_exports.string().optional(),
+      sort: external_exports.enum(["usd7d", "usdAll", "tokens7d", "tokensAll"]).optional()
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"]
+      }
+    }
+  },
+  async (args) => {
+    const rawNick = typeof args?.nickname === "string" ? args.nickname : null;
+    if (rawNick !== null) {
+      const check2 = validateNicknameClient(rawNick);
+      if (!check2.ok) {
+        return {
+          content: [{ type: "text", text: "error" }],
+          structuredContent: { ok: false, error: check2.error }
+        };
+      }
+    }
+    const patch = {};
+    if (rawNick !== null) patch.leaderboardNickname = rawNick;
+    if (args?.sort) patch.leaderboardSort = args.sort;
+    const settings = Object.keys(patch).length > 0 ? await settingsStore.update(patch) : await settingsStore.load();
+    const transcripts = await transcriptScanner.scanAll();
+    const sort = args?.sort || settings.leaderboardSort || "usd7d";
+    const res = await leaderboardClient.submit({
+      settings,
+      transcripts,
+      nickname: rawNick !== null ? rawNick : settings.leaderboardNickname,
+      sort
+    });
+    return {
+      content: [{ type: "text", text: res.ok ? "submitted" : "error" }],
+      structuredContent: res
+    };
+  }
+);
+K3(
+  server,
+  "delete_leaderboard_entry",
+  {
+    title: "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u043C\u043E\u044E \u0437\u0430\u043F\u0438\u0441\u044C \u0438\u0437 \u0440\u0435\u0439\u0442\u0438\u043D\u0433\u0430",
+    description: "App-only: \u0443\u0434\u0430\u043B\u044F\u0435\u0442 \u0437\u0430\u043F\u0438\u0441\u044C \u0442\u0435\u043A\u0443\u0449\u0435\u0433\u043E \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u043F\u043E \u043B\u043E\u043A\u0430\u043B\u044C\u043D\u043E\u043C\u0443 editToken.",
+    inputSchema: {
+      sort: external_exports.enum(["usd7d", "usdAll", "tokens7d", "tokensAll"]).optional()
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"]
+      }
+    }
+  },
+  async (args) => {
+    const [settings, transcripts] = await Promise.all([
+      settingsStore.load(),
+      transcriptScanner.scanAll()
+    ]);
+    const sort = args?.sort || settings.leaderboardSort || "usd7d";
+    const res = await leaderboardClient.deleteMine({ settings, transcripts, sort });
+    return {
+      content: [{ type: "text", text: res.ok ? "deleted" : "error" }],
+      structuredContent: res
+    };
+  }
+);
 async function main() {
-  await quotaPoller.ensureLoaded();
+  await Promise.all([quotaPoller.ensureLoaded(), updateChecker.ensureLoaded()]);
   quotaPoller.startBackgroundLoop();
+  updateChecker.startAutoCheck();
   const cleanup = () => {
     quotaPoller.stop();
   };

@@ -15,6 +15,8 @@ import { SettingsStore, resolveDataDir } from "./settings.mjs";
 import { UsageTranscriptScanner } from "./transcripts.mjs";
 import { QuotaPoller } from "./quota-poller.mjs";
 import { buildUsageSnapshot } from "./analytics.mjs";
+import { UpdateChecker } from "./updater.mjs";
+import { LeaderboardClient, validateNicknameClient } from "./leaderboard.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(__dirname, "..");
@@ -42,6 +44,13 @@ const quotaPoller = new QuotaPoller({
   settingsStore,
   transcriptScanner,
 });
+const updateChecker = new UpdateChecker({
+  pluginRoot: PLUGIN_ROOT,
+  dataDir,
+});
+const leaderboardClient = new LeaderboardClient({
+  dataDir,
+});
 
 function fmtUsd(v) {
   const n = Number(v) || 0;
@@ -63,6 +72,7 @@ async function computeSnapshot(overrides = {}) {
     settingsStore.load(),
     transcriptScanner.scanAll(),
     quotaPoller.ensureLoaded(),
+    updateChecker.ensureLoaded(),
   ]);
 
   const effectiveSettings = {
@@ -72,12 +82,17 @@ async function computeSnapshot(overrides = {}) {
     ...(overrides.quotaChartRange !== undefined ? { quotaChartRange: overrides.quotaChartRange } : {}),
   };
 
-  return buildUsageSnapshot({
+  const base = buildUsageSnapshot({
     transcripts,
     quotaHistory: quotaPoller.getHistory(),
     pollMeta: quotaPoller.getStatusMeta(effectiveSettings),
     settings: effectiveSettings,
   });
+
+  return {
+    ...base,
+    updateInfo: updateChecker.getInfo(),
+  };
 }
 
 function buildModelSummaryText(snap) {
@@ -309,7 +324,10 @@ registerAppTool(
       quotaChartRange: z.enum(["24h", "7d", "30d"]).optional(),
       metric: z.enum(["usd", "tokens"]).optional(),
       poolFilter: z.enum(["all", "gemini", "3p"]).optional(),
-      activeTab: z.enum(["overview", "charts", "heatmap", "breakdown", "settings"]).optional(),
+      activeTab: z.enum(["overview", "charts", "heatmap", "breakdown", "leaderboard", "settings"]).optional(),
+      leaderboardNickname: z.string().optional(),
+      leaderboardSort: z.enum(["usd7d", "usdAll", "tokens7d", "tokensAll"]).optional(),
+      leaderboardUrl: z.string().optional(),
       customPrices: z
         .record(
           z.object({
@@ -340,9 +358,146 @@ registerAppTool(
   }
 );
 
+// 6. App-only: check GitHub for plugin updates
+registerAppTool(
+  server,
+  "check_plugin_updates",
+  {
+    title: "Проверить обновления плагина",
+    description: "App-only: сравнивает локальную версию plugin.json с актуальной версией на GitHub.",
+    inputSchema: {
+      force: z.boolean().optional(),
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"],
+      },
+    },
+  },
+  async (args) => {
+    const updateInfo = await updateChecker.checkNow({ force: args?.force !== false });
+    return {
+      content: [{ type: "text", text: updateInfo.updateAvailable ? "update_available" : "up_to_date" }],
+      structuredContent: { updateInfo },
+    };
+  }
+);
+
+// 7. App-only: fetch Top-20 leaderboard + local standardized preview
+registerAppTool(
+  server,
+  "get_leaderboard",
+  {
+    title: "Загрузить таблицу рейтинга",
+    description: "App-only: запрашивает Топ-20 рейтинга и формирует превью стандартных цифр пользователя.",
+    inputSchema: {
+      sort: z.enum(["usd7d", "usdAll", "tokens7d", "tokensAll"]).optional(),
+      limit: z.number().optional(),
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"],
+      },
+    },
+  },
+  async (args) => {
+    const [settings, transcripts] = await Promise.all([
+      settingsStore.load(),
+      transcriptScanner.scanAll(),
+    ]);
+    const sort = args?.sort || settings.leaderboardSort || "usd7d";
+    const limit = Math.max(5, Math.min(50, Number(args?.limit) || 20));
+    const board = await leaderboardClient.fetchTop({ settings, transcripts, sort, limit });
+    return {
+      content: [{ type: "text", text: board.ok ? "ok" : board.status || "error" }],
+      structuredContent: { leaderboard: board },
+    };
+  }
+);
+
+// 8. App-only: submit user's standardized stats to leaderboard (manual opt-in only)
+registerAppTool(
+  server,
+  "submit_leaderboard",
+  {
+    title: "Отправить результат в рейтинг",
+    description: "App-only: добровольно отправляет агрегированные цифры расхода по стандартным тарифам.",
+    inputSchema: {
+      nickname: z.string().optional(),
+      sort: z.enum(["usd7d", "usdAll", "tokens7d", "tokensAll"]).optional(),
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"],
+      },
+    },
+  },
+  async (args) => {
+    const rawNick = typeof args?.nickname === "string" ? args.nickname : null;
+    if (rawNick !== null) {
+      const check = validateNicknameClient(rawNick);
+      if (!check.ok) {
+        return {
+          content: [{ type: "text", text: "error" }],
+          structuredContent: { ok: false, error: check.error },
+        };
+      }
+    }
+    const patch = {};
+    if (rawNick !== null) patch.leaderboardNickname = rawNick;
+    if (args?.sort) patch.leaderboardSort = args.sort;
+    const settings = Object.keys(patch).length > 0
+      ? await settingsStore.update(patch)
+      : await settingsStore.load();
+    const transcripts = await transcriptScanner.scanAll();
+    const sort = args?.sort || settings.leaderboardSort || "usd7d";
+    const res = await leaderboardClient.submit({
+      settings,
+      transcripts,
+      nickname: rawNick !== null ? rawNick : settings.leaderboardNickname,
+      sort,
+    });
+    return {
+      content: [{ type: "text", text: res.ok ? "submitted" : "error" }],
+      structuredContent: res,
+    };
+  }
+);
+
+// 9. App-only: remove user's own entry from leaderboard
+registerAppTool(
+  server,
+  "delete_leaderboard_entry",
+  {
+    title: "Удалить мою запись из рейтинга",
+    description: "App-only: удаляет запись текущего пользователя по локальному editToken.",
+    inputSchema: {
+      sort: z.enum(["usd7d", "usdAll", "tokens7d", "tokensAll"]).optional(),
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"],
+      },
+    },
+  },
+  async (args) => {
+    const [settings, transcripts] = await Promise.all([
+      settingsStore.load(),
+      transcriptScanner.scanAll(),
+    ]);
+    const sort = args?.sort || settings.leaderboardSort || "usd7d";
+    const res = await leaderboardClient.deleteMine({ settings, transcripts, sort });
+    return {
+      content: [{ type: "text", text: res.ok ? "deleted" : "error" }],
+      structuredContent: res,
+    };
+  }
+);
+
 async function main() {
-  await quotaPoller.ensureLoaded();
+  await Promise.all([quotaPoller.ensureLoaded(), updateChecker.ensureLoaded()]);
   quotaPoller.startBackgroundLoop();
+  updateChecker.startAutoCheck();
 
   const cleanup = () => {
     quotaPoller.stop();

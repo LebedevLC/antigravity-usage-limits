@@ -3,6 +3,9 @@ import path from "node:path";
 import os from "node:os";
 import { DEFAULT_PRICING } from "./pricing.mjs";
 
+export const GAS_EXEC_URL_RE =
+  /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]{20,140}\/exec$/;
+
 export const DEFAULT_SETTINGS = {
   viewMode: "simple", // "simple" | "detailed"
   pollMode: "smart", // "smart" | "fixed" | "manual"
@@ -11,7 +14,10 @@ export const DEFAULT_SETTINGS = {
   quotaChartRange: "7d", // "24h" | "7d" | "30d"
   metric: "usd", // "usd" | "tokens"
   poolFilter: "all", // "all" | "gemini" | "3p"
-  activeTab: "overview", // "overview" | "charts" | "heatmap" | "breakdown" | "settings"
+  activeTab: "overview", // "overview" | "charts" | "heatmap" | "breakdown" | "leaderboard" | "settings"
+  leaderboardNickname: "",
+  leaderboardSort: "usd7d", // "usd7d" | "usdAll" | "tokens7d" | "tokensAll"
+  leaderboardUrl: "", // optional custom Google Apps Script Web App URL
   customPrices: {}, // { [priceKey]: { input, cacheRead, output } }
 };
 
@@ -79,8 +85,28 @@ function sanitizeSettings(raw) {
     s.poolFilter = raw.poolFilter;
   }
 
-  if (["overview", "charts", "heatmap", "breakdown", "settings"].includes(raw.activeTab)) {
+  if (["overview", "charts", "heatmap", "breakdown", "leaderboard", "settings"].includes(raw.activeTab)) {
     s.activeTab = raw.activeTab;
+  }
+
+  if (typeof raw.leaderboardNickname === "string") {
+    s.leaderboardNickname = raw.leaderboardNickname
+      .replace(/[^a-zA-Z0-9\u0400-\u04FF _.#-]/g, "")
+      .replace(/^[=+\-@.]+/, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 24);
+  }
+
+  if (["usd7d", "usdAll", "tokens7d", "tokensAll"].includes(raw.leaderboardSort)) {
+    s.leaderboardSort = raw.leaderboardSort;
+  }
+
+  if (typeof raw.leaderboardUrl === "string") {
+    const trimmed = raw.leaderboardUrl.trim();
+    if (trimmed === "" || GAS_EXEC_URL_RE.test(trimmed)) {
+      s.leaderboardUrl = trimmed;
+    }
   }
 
   s.customPrices = sanitizeCustomPrices(raw.customPrices);

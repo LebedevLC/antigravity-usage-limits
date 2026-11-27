@@ -1,7 +1,7 @@
 {
   "name": "usage-limits",
   "displayName": "Лимиты и расходы",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Интерактивная панель мониторинга реальных лимитов Antigravity (5h и недельных квот через agy CLI), истории их расхода, пересчёта токенов в API USD, тепловых карт по часам и дням и разбивки по моделям и проектам.",
   "homepage": "https://github.com/LebedevLC/antigravity-usage-limits",
   "repository": "https://github.com/LebedevLC/antigravity-usage-limits",

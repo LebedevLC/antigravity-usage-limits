@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'"
+  />
+  <title>Antigravity Usage &amp; Limits — Таблица рейтинга</title>
+  <style>
+    :root {
+      --bg-1: #14161b;
+      --bg-2: #1c1f26;
+      --bg-3: #252933;
+      --fg-1: #eef0f5;
+      --fg-2: #a0a7b8;
+      --fg-3: #70778a;
+      --bd-1: rgba(255, 255, 255, 0.11);
+      --bd-2: rgba(255, 255, 255, 0.06);
+      --blue: #3b82f6;
+      --blue-text: #60a5fa;
+      --blue-bg: rgba(59, 130, 246, 0.14);
+      --orange: #e86f3a;
+      --orange-text: #fb923c;
+      --green: #34d399;
+      --green-bg: rgba(52, 211, 153, 0.14);
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at 18% 0%, rgba(59, 130, 246, 0.12), transparent 45%),
+                  radial-gradient(circle at 84% 0%, rgba(232, 111, 58, 0.10), transparent 42%),
+                  var(--bg-1);
+      color: var(--fg-1);
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 28px 18px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .hero {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      flex-shrink: 0;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--fg-2);
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--bd-1);
+      background: var(--bg-2);
+      color: var(--fg-1);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 550;
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s;
+    }
+
+    .btn:hover { background: var(--bg-3); }
+
+    .btn-primary {
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 700;
+      background: rgba(251, 191, 36, 0.18);
+      border-color: rgba(251, 191, 36, 0.58);
+      color: #fcd34d;
+      box-shadow: 0 2px 10px rgba(251, 191, 36, 0.14);
+    }
+
+    .btn-primary:hover {
+      background: rgba(251, 191, 36, 0.28);
+      border-color: rgba(251, 191, 36, 0.85);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      background: var(--bg-2);
+      border: 1px solid var(--bd-2);
+      border-radius: 13px;
+    }
+
+    .seg {
+      display: inline-flex;
+      background: var(--bg-1);
+      border: 1px solid var(--bd-2);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--fg-2);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 550;
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: var(--bg-3);
+      color: var(--fg-1);
+    }
+
+    .meta-info {
+      font-size: 12.5px;
+      color: var(--fg-2);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .card {
+      background: var(--bg-2);
+      border: 1px solid var(--bd-2);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+
+    th {
+      text-align: left;
+      padding: 11px 14px;
+      font-size: 11.5px;
+      font-weight: 650;
+      color: var(--fg-3);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      border-bottom: 1px solid var(--bd-1);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--bd-2);
+      vertical-align: middle;
+    }
+
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255, 255, 255, 0.02); }
+
+    .r { text-align: right; }
+    .c { text-align: center; }
+
+    .rank-cell {
+      width: 52px;
+      font-weight: 750;
+      font-size: 15px;
+    }
+
+    .nick-cell {
+      font-weight: 650;
+      font-size: 14.5px;
+      color: var(--fg-1);
+    }
+
+    .val-main {
+      font-weight: 750;
+      font-size: 15px;
+      color: var(--blue-text);
+    }
+
+    .val-sub {
+      font-size: 12px;
+      color: var(--fg-3);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      background: var(--bg-3);
+      color: var(--fg-2);
+      white-space: nowrap;
+    }
+
+    .pill-ok {
+      background: var(--green-bg);
+      color: var(--green);
+    }
+
+    .state-box {
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--fg-2);
+    }
+
+    .footer {
+      font-size: 12px;
+      color: var(--fg-3);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .footer a { color: var(--blue-text); text-decoration: none; }
+    .footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="brand">
+        <svg class="brand-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+          <defs>
+            <linearGradient id="g" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#38BDF8"/>
+              <stop offset="55%" stop-color="#34D399"/>
+              <stop offset="100%" stop-color="#FBBF24"/>
+            </linearGradient>
+          </defs>
+          <rect x="8" y="8" width="112" height="112" rx="26" fill="#171E2C" stroke="url(#g)" stroke-width="6"/>
+          <path d="M 36 62 A 28 28 0 0 1 92 62" fill="none" stroke="#2B374B" stroke-width="8" stroke-linecap="round"/>
+          <path d="M 36 62 A 28 28 0 0 1 82 40" fill="none" stroke="url(#g)" stroke-width="8" stroke-linecap="round"/>
+          <rect x="34" y="79" width="10" height="17" rx="3" fill="#38BDF8" opacity="0.75"/>
+          <rect x="50" y="70" width="10" height="26" rx="3" fill="#38BDF8"/>
+          <rect x="66" y="75" width="10" height="21" rx="3" fill="#34D399"/>
+          <rect x="82" y="65" width="10" height="31" rx="3" fill="#FBBF24"/>
+        </svg>
+        <div>
+          <h1>Antigravity Usage &amp; Limits — Рейтинг</h1>
+          <p class="subtitle">Добровольная таблица расхода токенов и API USD (по стандартным тарифам)</p>
+        </div>
+      </div>
+      <div class="hero-actions">
+        <button class="btn btn-primary" id="refreshBtn">↻ Обновить</button>
+        <a class="btn" href="https://github.com/LebedevLC/antigravity-usage-limits" target="_blank" rel="noopener">GitHub плагина ↗</a>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="seg" id="sortTabs">
+        <button class="seg-btn active" data-sort="usd7d">За 7 дней (USD)</button>
+        <button class="seg-btn" data-sort="usdAll">За всё время (USD)</button>
+        <button class="seg-btn" data-sort="tokens7d">Токены (7д)</button>
+        <button class="seg-btn" data-sort="tokensAll">Токены (всего)</button>
+      </div>
+      <div class="meta-info" id="metaInfo">Загрузка…</div>
+    </div>
+
+    <main class="card">
+      <div class="table-wrap" id="tableContainer">
+        <div class="state-box">Загружаем таблицу рейтинга…</div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span>Отправка в рейтинг происходит только вручную из плагина — без названий проектов и чатов.</span>
+      <span>Плагин: <a href="https://github.com/LebedevLC/antigravity-usage-limits" target="_blank" rel="noopener">LebedevLC/antigravity-usage-limits</a></span>
+    </footer>
+  </div>
+
+  <script>
+    // URL веб-приложения Google Apps Script (переопределение ?api= разрешено строго для script.google.com)
+    const DEFAULT_API_URL =
+      "https://script.google.com/macros/s/AKfycbwvC425ZqwX7HwymUKWzIoA920kWBHbWzzrym_M6FG5HNnGA15g8kj9WudazQG6BFVQfg/exec";
+    const GAS_EXEC_RE = /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]{20,140}\/exec$/;
+    const params = new URLSearchParams(window.location.search);
+    const paramApi = (params.get("api") || "").trim();
+    const API_URL = GAS_EXEC_RE.test(paramApi) ? paramApi : DEFAULT_API_URL;
+
+    let currentSort = "usd7d";
+
+    function esc(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function fmtUsd(v) {
+      const n = Number(v) || 0;
+      if (n >= 1000) return "$" + n.toFixed(0);
+      if (n >= 100) return "$" + n.toFixed(1);
+      return "$" + n.toFixed(2);
+    }
+
+    function fmtTokens(n) {
+      const v = Number(n) || 0;
+      if (v >= 1e9) return (v / 1e9).toFixed(2) + "B";
+      if (v >= 1e6) return (v / 1e6).toFixed(v >= 1e8 ? 0 : 1) + "M";
+      if (v >= 1e3) return (v / 1e3).toFixed(1) + "K";
+      return String(Math.round(v));
+    }
+
+    function fmtAgo(iso) {
+      if (!iso) return "—";
+      const ms = Date.parse(iso);
+      if (!Number.isFinite(ms)) return "—";
+      const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+      if (sec < 60) return "только что";
+      const min = Math.floor(sec / 60);
+      if (min < 60) return min + "м назад";
+      const hr = Math.floor(min / 60);
+      if (hr < 24) return hr + "ч назад";
+      return Math.floor(hr / 24) + "д назад";
+    }
+
+    function rankBadge(rank) {
+      if (rank === 1) return "🥇";
+      if (rank === 2) return "🥈";
+      if (rank === 3) return "🥉";
+      return "#" + rank;
+    }
+
+    async function loadLeaderboard() {
+      const container = document.getElementById("tableContainer");
+      const meta = document.getElementById("metaInfo");
+
+      if (!API_URL) {
+        meta.textContent = "Бэкенд ещё не подключён";
+        container.innerHTML = `<div class="state-box">URL таблицы Google Apps Script ещё не прописан в <code>docs/index.html</code>.</div>`;
+        return;
+      }
+
+      container.innerHTML = `<div class="state-box">Загружаем Топ-50…</div>`;
+      try {
+        const sep = API_URL.includes("?") ? "&" : "?";
+        const res = await fetch(
+          `${API_URL}${sep}action=top&sort=${encodeURIComponent(currentSort)}&limit=50`,
+          { referrerPolicy: "no-referrer" }
+        );
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Ошибка API");
+
+        meta.textContent = `Участников: ${data.totalParticipants || 0} · обновлено ${fmtAgo(data.generatedAt)}`;
+        const items = data.items || [];
+        if (items.length === 0) {
+          container.innerHTML = `<div class="state-box">В таблице пока никого нет. Отправь свой результат первым из плагина!</div>`;
+          return;
+        }
+
+        container.innerHTML = `
+          <table>
+            <thead>
+              <tr>
+                <th class="c">#</th>
+                <th>Участник</th>
+                <th class="r">7 дней (USD)</th>
+                <th class="r">Всего (USD)</th>
+                <th class="r">Токены (7д / всего)</th>
+                <th class="r">Кэш</th>
+                <th>Топ модель</th>
+                <th class="r">Обновлён</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${items
+                .map(
+                  (row) => `
+                <tr>
+                  <td class="c rank-cell">${rankBadge(row.rank)}</td>
+                  <td class="nick-cell">${esc(row.nickname)}</td>
+                  <td class="r"><span class="${currentSort === "usd7d" ? "val-main" : ""}">${fmtUsd(row.usd7d)}</span></td>
+                  <td class="r"><span class="${currentSort === "usdAll" ? "val-main" : ""}">${fmtUsd(row.usdAll)}</span></td>
+                  <td class="r">
+                    <span class="${currentSort === "tokens7d" ? "val-main" : ""}">${fmtTokens(row.tokens7d)}</span>
+                    <span class="val-sub"> / </span>
+                    <span class="${currentSort === "tokensAll" ? "val-main" : "val-sub"}">${fmtTokens(row.tokensAll)}</span>
+                  </td>
+                  <td class="r"><span class="pill pill-ok">${Number(row.cacheHitPct || 0).toFixed(0)}%</span></td>
+                  <td><span class="pill">${esc(row.topModel)}</span></td>
+                  <td class="r val-sub">${fmtAgo(row.updatedAt)}</td>
+                </tr>
+              `
+                )
+                .join("")}
+            </tbody>
+          </table>
+        `;
+      } catch (err) {
+        meta.textContent = "Ошибка загрузки";
+        container.innerHTML = `<div class="state-box">Не удалось загрузить рейтинг: ${esc(err.message || err)}</div>`;
+      }
+    }
+
+    document.getElementById("sortTabs").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-sort]");
+      if (!btn) return;
+      currentSort = btn.dataset.sort;
+      document.querySelectorAll("#sortTabs .seg-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.sort === currentSort);
+      });
+      loadLeaderboard();
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", loadLeaderboard);
+    loadLeaderboard();
+  </script>
+</body>
+</html>
