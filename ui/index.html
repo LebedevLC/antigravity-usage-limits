@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Лимиты и расходы</title>
+  <!-- Critical paint: dark canvas from the very first frame (no white flash before CSS/JS) -->
+  <style>:root{color-scheme:dark}html,body{background:#191a1e}:root[data-theme="light"]{color-scheme:light}:root[data-theme="light"] body,:root[data-theme="light"]{background:#ffffff}</style>
   <style>/* __INLINE_CSS__ */</style>
 </head>
 <body>
@@ -15,6 +17,7 @@
   </div>
   <div id="tooltip" class="chart-tooltip" role="tooltip"></div>
   <div id="toast" class="toast" aria-live="polite"></div>
+  <!-- __BOOT_DATA__ -->
   <script>/* __INLINE_JS__ */</script>
 </body>
 </html>

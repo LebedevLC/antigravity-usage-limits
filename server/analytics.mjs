@@ -267,9 +267,15 @@ function computeQuotaAnalytics(quotaHistory, allEvents, settings, nowMs) {
 
   // 2. Build chart series for requested quotaChartRange
   const chartRange = settings.quotaChartRange || "7d";
-  const rangeMs =
-    chartRange === "24h" ? 24 * HOUR_MS : chartRange === "30d" ? 30 * DAY_MS : 7 * DAY_MS;
-  const minChartTs = nowMs - rangeMs;
+  const RANGE_MS = {
+    "12h": 12 * HOUR_MS,
+    "24h": 24 * HOUR_MS,
+    "3d": 3 * DAY_MS,
+    "7d": 7 * DAY_MS,
+    "30d": 30 * DAY_MS,
+  };
+  const rangeMs = chartRange === "all" ? Infinity : RANGE_MS[chartRange] || 7 * DAY_MS;
+  const minChartTs = Number.isFinite(rangeMs) ? nowMs - rangeMs : -Infinity;
 
   const filtered = quotaHistory.filter((s) => s.tsMs >= minChartTs);
   const rawPoints = filtered.map((snap, idx) => {
@@ -307,8 +313,9 @@ function computeQuotaAnalytics(quotaHistory, allEvents, settings, nowMs) {
     };
   });
 
-  // Downsample to <= 220 points preserving first, last, resets, and gap edges
-  const series = downsampleQuotaSeries(rawPoints, 220);
+  // Downsample preserving first, last, resets and gap edges (large charts get more detail)
+  const maxPoints = settings.chartPrefs?.quota?.size === "large" ? 600 : 320;
+  const series = downsampleQuotaSeries(rawPoints, maxPoints);
 
   // Enrich current groups/buckets with burn rate & calibration
   const currentGroups = latest
@@ -338,6 +345,9 @@ function computeQuotaAnalytics(quotaHistory, allEvents, settings, nowMs) {
     description: latest?.description || "",
     groups: currentGroups,
     chartRange,
+    rangeStartMs: Number.isFinite(minChartTs) ? minChartTs : series[0]?.tsMs ?? null,
+    generatedAtMs: nowMs,
+    rawPointCount: rawPoints.length,
     series,
     calibration: calibrationByBucket,
   };

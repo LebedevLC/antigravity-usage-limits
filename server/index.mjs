@@ -67,13 +67,105 @@ function fmtTokensShort(n) {
   return String(v);
 }
 
-async function computeSnapshot(overrides = {}) {
-  const [settings, transcripts] = await Promise.all([
-    settingsStore.load(),
-    transcriptScanner.scanAll(),
-    quotaPoller.ensureLoaded(),
-    updateChecker.ensureLoaded(),
+// ---------- Snapshot memo (one computation shared by every open view) ----------
+// Every chat that opens the pane talks to this single MCP server process. Without a memo,
+// N open panes polling every 30s would recompute analytics N times; with it, concurrent and
+// near-simultaneous requests share one result (single-flight + short TTL).
+const SNAPSHOT_TTL_MS = 8_000;
+const snapshotMemo = new Map(); // key -> { at, value, promise }
+let lastDefaultSnapshot = null; // last snapshot computed with no overrides (for the instant-open boot payload)
+let bootCacheWriteAt = 0;
+const BOOT_CACHE_FILE = path.join(dataDir, "snapshot-cache.json");
+
+function memoKey(overrides, settings) {
+  const history = quotaPoller.getHistory();
+  const last = history.length > 0 ? history[history.length - 1].tsMs : 0;
+  const upd = updateChecker.getInfo() || {};
+  return JSON.stringify([
+    overrides.rangeDays ?? null,
+    overrides.poolFilter ?? null,
+    overrides.quotaChartRange ?? null,
+    settingsStore.version,
+    settings.quotaChartRange,
+    history.length,
+    last,
+    upd.checkedAt || null,
+    upd.latestVersion || null,
   ]);
+}
+
+async function computeSnapshot(overrides = {}) {
+  const settings = await settingsStore.load();
+  await Promise.all([quotaPoller.ensureLoaded(), updateChecker.ensureLoaded()]);
+  const key = memoKey(overrides, settings);
+  const now = Date.now();
+  const hit = snapshotMemo.get(key);
+  if (hit?.promise) return hit.promise;
+  if (hit?.value && now - hit.at < SNAPSHOT_TTL_MS) return hit.value;
+
+  const promise = computeSnapshotUncached(overrides, settings)
+    .then((value) => {
+      snapshotMemo.set(key, { at: Date.now(), value, promise: null });
+      // Keep the memo tiny: drop stale keys
+      for (const [k, v] of snapshotMemo) {
+        if (k !== key && Date.now() - v.at > SNAPSHOT_TTL_MS * 4) snapshotMemo.delete(k);
+      }
+      const isDefault =
+        overrides.rangeDays === undefined &&
+        overrides.poolFilter === undefined &&
+        overrides.quotaChartRange === undefined;
+      if (isDefault) {
+        lastDefaultSnapshot = value;
+        persistBootCache(value);
+      }
+      return value;
+    })
+    .catch((err) => {
+      snapshotMemo.delete(key);
+      throw err;
+    });
+  snapshotMemo.set(key, { at: now, value: hit?.value || null, promise });
+  return promise;
+}
+
+function invalidateSnapshotMemo() {
+  snapshotMemo.clear();
+}
+
+function persistBootCache(snapshot) {
+  // At most once a minute: the file only matters right after a server restart
+  const now = Date.now();
+  if (now - bootCacheWriteAt < 60_000) return;
+  bootCacheWriteAt = now;
+  const tmp = `${BOOT_CACHE_FILE}.tmp.${process.pid}`;
+  fs.mkdir(dataDir, { recursive: true })
+    .then(() => fs.writeFile(tmp, JSON.stringify(snapshot), "utf8"))
+    .then(() => fs.rename(tmp, BOOT_CACHE_FILE))
+    .catch(() => {});
+}
+
+async function readBootCache() {
+  try {
+    const txt = await fs.readFile(BOOT_CACHE_FILE, "utf8");
+    if (txt.length > 2_000_000) return null;
+    const snap = JSON.parse(txt);
+    return snap && typeof snap === "object" && snap.kpis ? snap : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Best snapshot available within ~350ms: fresh if cheap, otherwise memory/disk cache. */
+async function getBootSnapshot() {
+  const fresh = computeSnapshot({}).catch(() => null);
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), 350));
+  const snap = await Promise.race([fresh, timeout]);
+  if (snap) return snap;
+  return lastDefaultSnapshot || (await readBootCache());
+}
+
+async function computeSnapshotUncached(overrides, settings) {
+  const [transcripts] = await Promise.all([transcriptScanner.scanAll()]);
 
   const effectiveSettings = {
     ...settings,
@@ -130,13 +222,56 @@ function buildModelSummaryText(snap) {
   return parts.join(" ");
 }
 
+let appHtmlCache = { path: null, mtimeMs: 0, text: "" };
+
 async function loadAppHtml() {
   const overridePath = process.env.USAGE_LIMITS_APP_HTML;
   const htmlPath =
     overridePath && overridePath.trim()
       ? overridePath.trim()
       : path.join(PLUGIN_ROOT, "dist", "app.html");
-  return await fs.readFile(htmlPath, "utf8");
+  // Cheap stat per open; re-read only after a rebuild (keeps "reopen picks up new UI" behaviour)
+  const st = await fs.stat(htmlPath);
+  if (appHtmlCache.path !== htmlPath || appHtmlCache.mtimeMs !== st.mtimeMs) {
+    appHtmlCache = { path: htmlPath, mtimeMs: st.mtimeMs, text: await fs.readFile(htmlPath, "utf8") };
+  }
+  return appHtmlCache.text;
+}
+
+/** JSON safe to embed inside <script type="application/json"> (no tag breakout). */
+function jsonForScriptTag(value) {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+/**
+ * Instant open: the view gets the last snapshot baked into its HTML, so it paints the real
+ * dashboard immediately (no spinner / blank frame) and then refreshes in the background.
+ */
+async function buildAppHtmlWithBoot() {
+  const [html, settings] = await Promise.all([loadAppHtml(), settingsStore.load()]);
+  let out = html;
+  if (settings.lastTheme === "light" || settings.lastTheme === "dark") {
+    out = out.replace('<html lang="ru"', `<html lang="ru" data-theme="${settings.lastTheme}"`);
+  }
+  let snap = null;
+  try {
+    snap = await getBootSnapshot();
+  } catch {
+    snap = null;
+  }
+  if (snap) {
+    const payload = jsonForScriptTag({ cachedAtMs: Date.now(), snapshot: snap });
+    out = out.replace(
+      "<!-- __BOOT_DATA__ -->",
+      () => `<script id="boot-data" type="application/json">${payload}</script>`
+    );
+  }
+  return out;
 }
 
 const server = new McpServer(
@@ -167,7 +302,7 @@ registerAppResource(
     },
   },
   async () => {
-    const html = await loadAppHtml();
+    const html = await buildAppHtmlWithBoot();
     return {
       contents: [
         {
@@ -250,7 +385,7 @@ registerAppTool(
     inputSchema: {
       rangeDays: z.number().optional(),
       poolFilter: z.enum(["all", "gemini", "3p"]).optional(),
-      quotaChartRange: z.enum(["24h", "7d", "30d"]).optional(),
+      quotaChartRange: z.enum(["12h", "24h", "3d", "7d", "30d", "all"]).optional(),
     },
     _meta: {
       ui: {
@@ -292,6 +427,8 @@ registerAppTool(
       reason: "manual",
       force: Boolean(args?.force),
     });
+    // Poll status (ok / throttled / error) must be visible right away, not after the memo TTL
+    invalidateSnapshotMemo();
     const snapshot = await computeSnapshot({});
     return {
       content: [{ type: "text", text: result.ok ? "refreshed" : result.throttled ? "throttled" : "error" }],
@@ -321,10 +458,44 @@ registerAppTool(
       pollMode: z.enum(["smart", "fixed", "manual"]).optional(),
       pollIntervalMin: z.number().optional(),
       rangeDays: z.number().optional(),
-      quotaChartRange: z.enum(["24h", "7d", "30d"]).optional(),
+      quotaChartRange: z.enum(["12h", "24h", "3d", "7d", "30d", "all"]).optional(),
       metric: z.enum(["usd", "tokens"]).optional(),
       poolFilter: z.enum(["all", "gemini", "3p"]).optional(),
       activeTab: z.enum(["overview", "charts", "heatmap", "breakdown", "leaderboard", "settings"]).optional(),
+      lastTheme: z.enum(["dark", "light"]).optional(),
+      chartPrefs: z
+        .object({
+          quota: z
+            .object({
+              size: z.enum(["compact", "large"]).optional(),
+              series: z
+                .object({
+                  g5: z.boolean().optional(),
+                  gw: z.boolean().optional(),
+                  t5: z.boolean().optional(),
+                  tw: z.boolean().optional(),
+                })
+                .optional(),
+              valueMode: z.enum(["remaining", "used"]).optional(),
+              yScale: z.enum(["full", "auto"]).optional(),
+              lineStyle: z.enum(["step", "linear"]).optional(),
+              showPoints: z.boolean().optional(),
+              showResets: z.boolean().optional(),
+              showZones: z.boolean().optional(),
+              showForecast: z.boolean().optional(),
+            })
+            .optional(),
+          daily: z
+            .object({
+              size: z.enum(["compact", "large"]).optional(),
+              stack: z.enum(["pool", "total"]).optional(),
+              showAvg: z.boolean().optional(),
+              showLabels: z.boolean().optional(),
+              showCumulative: z.boolean().optional(),
+            })
+            .optional(),
+        })
+        .optional(),
       leaderboardNickname: z.string().optional(),
       leaderboardSort: z.enum(["usd7d", "usdAll", "tokens7d", "tokensAll"]).optional(),
       leaderboardUrl: z.string().optional(),

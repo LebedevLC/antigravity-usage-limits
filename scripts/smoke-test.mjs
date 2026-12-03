@@ -121,7 +121,7 @@ async function main() {
       ANTIGRAVITY_BRAIN_DIR: tmpBrainDir,
       AGY_DISABLE_AUTO_POLL: "1",
       AGY_MOCK_USAGE_JSON: MOCK_USAGE_1,
-      USAGE_LIMITS_MOCK_REMOTE_MANIFEST: JSON.stringify({ name: "usage-limits", version: "1.2.0" }),
+      USAGE_LIMITS_MOCK_REMOTE_MANIFEST: JSON.stringify({ name: "usage-limits", version: "9.9.9" }),
       USAGE_LIMITS_LEADERBOARD_URL: "https://script.google.com/macros/s/mock/exec",
       USAGE_LIMITS_MOCK_LEADERBOARD_GET: JSON.stringify({
         ok: true,
@@ -239,10 +239,49 @@ async function main() {
     const historyFile = await fs.readFile(path.join(tmpDataDir, "quota-history.jsonl"), "utf8");
     assert.ok(historyFile.trim().split("\n").length === 1);
 
-    // 7. Verify update checker detects newer mocked version (1.2.0 > 1.1.0)
+    // 6b. Chart preferences: deep merge, sanitising, extended quota ranges
+    const cpRes = await client.callTool({
+      name: "update_usage_settings",
+      arguments: {
+        quotaChartRange: "all",
+        chartPrefs: { quota: { size: "large", yScale: "auto", series: { g5: false, gw: false, t5: false, tw: false } } },
+      },
+    });
+    const cp = cpRes.structuredContent?.settings?.chartPrefs;
+    assert.equal(cp?.quota?.size, "large");
+    assert.equal(cp?.quota?.yScale, "auto");
+    assert.ok(cp?.quota?.series?.g5 && cp?.quota?.series?.t5, "All-hidden series must fall back to the 5h lines");
+    assert.equal(cp?.daily?.size, "compact", "Untouched chart keeps defaults");
+    assert.equal(cpRes.structuredContent?.snapshot?.quota?.chartRange, "all");
+    const cp2Res = await client.callTool({
+      name: "update_usage_settings",
+      arguments: { chartPrefs: { daily: { showCumulative: true, stack: "total" } } },
+    });
+    const cp2 = cp2Res.structuredContent?.settings?.chartPrefs;
+    assert.equal(cp2?.quota?.size, "large", "Patching daily must not reset quota prefs");
+    assert.equal(cp2?.daily?.showCumulative, true);
+    assert.equal(cp2?.daily?.stack, "total");
+
+    // 6c. Instant open: snapshot + remembered theme baked into the HTML resource
+    await client.callTool({ name: "update_usage_settings", arguments: { lastTheme: "light" } });
+    const bootRes = await client.readResource({ uri: "ui://usage-limits/app.html" });
+    const bootHtml = bootRes.contents?.[0]?.text || "";
+    assert.ok(bootHtml.includes('<html lang="ru" data-theme="light"'), "Remembered theme must be applied server-side");
+    const bootMatch = bootHtml.match(/<script id="boot-data" type="application\/json">([\s\S]*?)<\/script>/);
+    assert.ok(bootMatch, "Boot snapshot must be embedded");
+    assert.ok(!/<\/?script/i.test(bootMatch[1]), "Boot payload must not contain script tags");
+    const boot = JSON.parse(bootMatch[1]);
+    assert.ok(boot.snapshot?.kpis && boot.snapshot?.quota, "Boot payload must carry a full snapshot");
+
+    // 6d. Snapshot memo: back-to-back requests share one computation
+    const m1 = await client.callTool({ name: "get_usage_snapshot", arguments: {} });
+    const m2 = await client.callTool({ name: "get_usage_snapshot", arguments: {} });
+    assert.equal(m1.structuredContent?.generatedAt, m2.structuredContent?.generatedAt, "Memo must reuse the snapshot");
+
+    // 7. Verify update checker detects newer mocked version (9.9.9 > current)
     const updRes = await client.callTool({ name: "check_plugin_updates", arguments: { force: true } });
     assert.equal(updRes.structuredContent?.updateInfo?.status, "ok");
-    assert.equal(updRes.structuredContent?.updateInfo?.latestVersion, "1.2.0");
+    assert.equal(updRes.structuredContent?.updateInfo?.latestVersion, "9.9.9");
     assert.equal(updRes.structuredContent?.updateInfo?.updateAvailable, true);
 
     // 8. Verify leaderboard fetch & submit (standardized preview must ignore custom prices!)

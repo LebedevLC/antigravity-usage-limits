@@ -3,6 +3,7 @@ import {
   applyDocumentTheme,
   applyHostStyleVariables,
 } from "@modelcontextprotocol/ext-apps";
+import { createCharts, resolveChartPrefs, QUOTA_LINES } from "./charts.js";
 
 const app = new App({ name: "usage-limits-tracker", version: "1.0.0" }, {});
 
@@ -27,6 +28,11 @@ const state = {
   pollTimer: null,
   tickTimer: null,
   bootstrapTimers: [],
+  fromCache: false, // true while showing the snapshot baked into the HTML (instant open)
+  cachedAtMs: null,
+  fullscreenChart: null, // "quota" | "daily" | null
+  chartSettingsOpen: { quota: false, daily: false },
+  hoverHost: null,
 };
 
 // ---------- Formatters ----------
@@ -393,10 +399,11 @@ async function deleteLeaderboardNow() {
   }
 }
 
-function applySnapshot(snap) {
+function applySnapshot(snap, { fromCache = false } = {}) {
   if (!snap) return;
   const firstLoad = !state.snapshot;
   state.snapshot = snap;
+  state.fromCache = fromCache;
   if (snap.updateInfo) {
     state.updateInfo = snap.updateInfo;
   }
@@ -443,256 +450,275 @@ function syncPriceDraft(snap) {
 
 // ---------- SVG Chart Builders ----------
 
-function renderDailyChart(snap) {
-  const series = snap.dailySeries || [];
-  const metric = snap.settings.metric || "usd";
-  if (series.length === 0) {
-    return `<div class="card-sub">Нет данных за выбранный период.</div>`;
-  }
+// ---------- Configurable charts: "Расход по дням" & "История серверных квот" ----------
 
-  const W = 560;
-  const H = 205;
-  const padL = 44;
-  const padR = 10;
-  const padT = 14;
-  const padB = 28;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
+const charts = createCharts({
+  esc,
+  fmtUsd,
+  fmtUsdCompact,
+  fmtTokens,
+  fmtDateTime,
+  showTooltip,
+  hideTooltip,
+});
 
-  const vals = series.map((d) => (metric === "tokens" ? d.totalTokens : d.usd));
-  const maxVal = Math.max(...vals, metric === "tokens" ? 1000 : 0.05) * 1.12;
-  const avgVal =
-    metric === "tokens"
-      ? snap.kpis.period.avgActiveDayTokens
-      : snap.kpis.period.avgActiveDayUsd;
-
-  const yOf = (v) => padT + plotH - (v / maxVal) * plotH;
-
-  // Gridlines (4 levels)
-  let gridSvg = "";
-  for (let i = 0; i <= 3; i++) {
-    const v = (maxVal * i) / 3;
-    const y = yOf(v);
-    const lbl = metric === "tokens" ? fmtTokens(v) : fmtUsdCompact(v);
-    gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--c-grid)" stroke-width="1"/>`;
-    gridSvg += `<text x="${padL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--fg-3)" font-size="10">${esc(lbl)}</text>`;
-  }
-
-  const stepW = plotW / series.length;
-  const barW = Math.max(4, Math.min(28, stepW * 0.68));
-  const labelEvery = Math.max(1, Math.ceil(series.length / 8));
-
-  let barsSvg = "";
-  series.forEach((d, idx) => {
-    const cx = padL + idx * stepW + stepW / 2;
-    const x = cx - barW / 2;
-
-    if (d.isWeekend) {
-      barsSvg += `<rect x="${(padL + idx * stepW).toFixed(1)}" y="${padT}" width="${stepW.toFixed(1)}" height="${plotH}" fill="var(--c-heat-0)"/>`;
-    }
-
-    const gemV = metric === "tokens" ? d.geminiTokens : d.geminiUsd;
-    const tpV = metric === "tokens" ? d.thirdPartyTokens : d.thirdPartyUsd;
-    const totalV = metric === "tokens" ? d.totalTokens : d.usd;
-    const otherV = Math.max(0, totalV - gemV - tpV);
-
-    const hGem = (gemV / maxVal) * plotH;
-    const hTp = (tpV / maxVal) * plotH;
-    const hOther = (otherV / maxVal) * plotH;
-
-    let curY = padT + plotH;
-    if (hGem > 0.4) {
-      curY -= hGem;
-      barsSvg += `<rect x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${barW.toFixed(1)}" height="${hGem.toFixed(1)}" rx="2" fill="var(--c-gemini)"/>`;
-    }
-    if (hTp > 0.4) {
-      curY -= hTp;
-      barsSvg += `<rect x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${barW.toFixed(1)}" height="${hTp.toFixed(1)}" rx="2" fill="var(--c-3p)"/>`;
-    }
-    if (hOther > 0.4) {
-      curY -= hOther;
-      barsSvg += `<rect x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${barW.toFixed(1)}" height="${hOther.toFixed(1)}" rx="2" fill="var(--fg-3)"/>`;
-    }
-
-    if (idx % labelEvery === 0 || idx === series.length - 1) {
-      barsSvg += `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${d.isWeekend ? "var(--fg-warn)" : "var(--fg-3)"}" font-size="10">${esc(d.label)}</text>`;
-    }
-
-    const tt = encodeURIComponent(
-      JSON.stringify({
-        title: `${d.weekday}, ${d.label} (${d.date})`,
-        rows: [
-          ["API USD", fmtUsd(d.usd)],
-          ["Токены", fmtTokens(d.totalTokens)],
-          ["Gemini / 3P", `${fmtUsd(d.geminiUsd)} / ${fmtUsd(d.thirdPartyUsd)}`],
-          ["Кэш-хит / Шаги", `${d.cacheHitPct}% · ${d.steps}`],
-          ...(d.topModel ? [["Топ модель", d.topModel]] : []),
-        ],
-      })
-    );
-
-    barsSvg += `<rect class="hit-target" data-tt="${tt}" x="${(padL + idx * stepW).toFixed(1)}" y="${padT}" width="${stepW.toFixed(1)}" height="${plotH}" fill="transparent"/>`;
-  });
-
-  // Average active day line
-  let avgSvg = "";
-  if (avgVal > 0 && avgVal < maxVal) {
-    const ay = yOf(avgVal);
-    avgSvg = `<line x1="${padL}" y1="${ay.toFixed(1)}" x2="${W - padR}" y2="${ay.toFixed(1)}" stroke="var(--c-ok)" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.85"/>`;
-  }
-
-  return `
-    <div class="chart-wrap">
-      <svg class="chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
-        ${gridSvg}
-        ${barsSvg}
-        ${avgSvg}
-      </svg>
-      <div class="chart-legend">
-        <span class="legend-item"><span class="legend-swatch" style="background:var(--c-gemini)"></span>Gemini</span>
-        <span class="legend-item"><span class="legend-swatch" style="background:var(--c-3p)"></span>Claude / GPT</span>
-        ${avgVal > 0 ? `<span class="legend-item"><span class="legend-line" style="background:var(--c-ok)"></span>Среднее (${esc(metric === "tokens" ? fmtTokens(avgVal) : fmtUsd(avgVal))}/акт. день)</span>` : ""}
-      </div>
-    </div>
-  `;
+function prefsFor(id) {
+  return resolveChartPrefs(state.snapshot?.settings, id);
 }
 
-function renderQuotaHistoryChart(snap, tall = false) {
-  const series = snap.quota?.series || [];
-  if (series.length === 0) {
-    return `<div class="card-sub" style="padding:18px 0">Пока нет сохранённых точек квот. Нажми «↻ Квоты» или подожди автоматический опрос.</div>`;
-  }
+/** Optimistic: redraw immediately, persist in background (shared by every open view). */
+function setChartPref(id, patch) {
+  const snap = state.snapshot;
+  if (!snap) return;
+  const cur = prefsFor(id);
+  const next = { ...cur, ...patch };
+  if (patch.series) next.series = { ...cur.series, ...patch.series };
+  snap.settings = {
+    ...snap.settings,
+    chartPrefs: { ...(snap.settings?.chartPrefs || {}), [id]: next },
+  };
+  render();
+  saveSettings({ chartPrefs: { [id]: patch } });
+}
 
-  const W = 560;
-  const H = tall ? 245 : 205;
-  const padL = 38;
-  const padR = 14;
-  const padT = 14;
-  const padB = 28;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
+const QUOTA_RANGES = [
+  ["12h", "12ч"],
+  ["24h", "24ч"],
+  ["3d", "3д"],
+  ["7d", "7д"],
+  ["30d", "30д"],
+  ["all", "Всё"],
+];
 
-  const minTs = series[0].tsMs;
-  const maxTs = Math.max(series[series.length - 1].tsMs, minTs + 60_000);
-  const spanTs = maxTs - minTs;
+const DAY_RANGES = [
+  [7, "7д"],
+  [14, "14д"],
+  [30, "30д"],
+  [0, "Всё"],
+];
 
-  const xOf = (ts) => (series.length === 1 ? padL + plotW / 2 : padL + ((ts - minTs) / spanTs) * plotW);
-  const yOf = (pct) => padT + plotH - (Math.max(0, Math.min(100, pct)) / 100) * plotH;
+function segHtml(items, current, action, extraAttrs = "") {
+  return `<div class="seg">${items
+    .map(
+      ([v, l]) =>
+        `<button class="seg-btn ${String(current) === String(v) ? "active" : ""}" data-action="${action}" data-val="${v}" ${extraAttrs}>${l}</button>`
+    )
+    .join("")}</div>`;
+}
 
-  // Gridlines 0%, 25%, 50%, 75%, 100%
-  let gridSvg = "";
-  for (const pct of [0, 25, 50, 75, 100]) {
-    const y = yOf(pct);
-    gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--c-grid)" stroke-width="1"/>`;
-    gridSvg += `<text x="${padL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--fg-3)" font-size="10">${pct}%</text>`;
-  }
+function optChip(label, on, action, key) {
+  return `<button class="opt-chip ${on ? "on" : ""}" data-action="${action}" data-key="${key}" data-val="${on ? "false" : "true"}" aria-pressed="${on}">${on ? "✓ " : ""}${label}</button>`;
+}
 
-  const linesConfig = [
-    { key: "g5", label: "Gemini 5ч", color: "var(--c-gemini)", width: 2.2 },
-    { key: "gw", label: "Gemini Нед", color: "var(--c-gemini-w)", width: 2 },
-    { key: "t5", label: "Claude/GPT 5ч", color: "var(--c-3p)", width: 1.8 },
-    { key: "tw", label: "Claude/GPT Нед", color: "var(--c-3p-w)", width: 1.8 },
-  ];
-
-  let pathsSvg = "";
-  for (const cfg of linesConfig) {
-    let solidD = "";
-    let dashedD = "";
-    let prevPt = null;
-
-    for (const pt of series) {
-      const val = pt[cfg.key];
-      if (val == null) {
-        prevPt = null;
-        continue;
-      }
-      const x = xOf(pt.tsMs);
-      const y = yOf(val);
-      if (prevPt) {
-        const px = xOf(prevPt.tsMs);
-        const py = yOf(prevPt[cfg.key]);
-        if (pt.gap) {
-          dashedD += `M${px.toFixed(1)},${py.toFixed(1)} L${x.toFixed(1)},${y.toFixed(1)} `;
-        } else {
-          solidD += `M${px.toFixed(1)},${py.toFixed(1)} L${x.toFixed(1)},${y.toFixed(1)} `;
-        }
-      }
-      prevPt = pt;
-    }
-
-    if (dashedD) {
-      pathsSvg += `<path d="${dashedD}" fill="none" stroke="${cfg.color}" stroke-width="${cfg.width}" stroke-dasharray="4 4" opacity="0.45"/>`;
-    }
-    if (solidD) {
-      pathsSvg += `<path d="${solidD}" fill="none" stroke="${cfg.color}" stroke-width="${cfg.width}" stroke-linecap="round" stroke-linejoin="round"/>`;
-    }
-
-    // Highlight latest point (or single point)
-    const lastValid = [...series].reverse().find((p) => p[cfg.key] != null);
-    if (lastValid) {
-      pathsSvg += `<circle cx="${xOf(lastValid.tsMs).toFixed(1)}" cy="${yOf(lastValid[cfg.key]).toFixed(1)}" r="3.6" fill="${cfg.color}" stroke="var(--bg-2)" stroke-width="1.5"/>`;
-    }
-  }
-
-  // Reset markers + interactive hit strips
-  let overlaySvg = "";
-  const hitCount = series.length;
-  series.forEach((pt, idx) => {
-    const cx = xOf(pt.tsMs);
-    if (pt.reset) {
-      overlaySvg += `<line x1="${cx.toFixed(1)}" y1="${padT}" x2="${cx.toFixed(1)}" y2="${padT + plotH}" stroke="var(--c-ok)" stroke-width="1" stroke-dasharray="2 3" opacity="0.6"/>`;
-    }
-    const prevX = idx > 0 ? xOf(series[idx - 1].tsMs) : padL;
-    const nextX = idx < hitCount - 1 ? xOf(series[idx + 1].tsMs) : W - padR;
-    const x1 = idx === 0 ? padL : (prevX + cx) / 2;
-    const x2 = idx === hitCount - 1 ? W - padR : (cx + nextX) / 2;
-
-    const tt = encodeURIComponent(
-      JSON.stringify({
-        title: `${fmtDateTime(pt.ts)}${pt.reset ? " · Сброс" : ""}${pt.gap ? " · После паузы" : ""}`,
-        rows: [
-          ["Gemini 5ч", pt.g5 != null ? `${pt.g5}%` : "—"],
-          ["Gemini Нед", pt.gw != null ? `${pt.gw}%` : "—"],
-          ["Claude/GPT 5ч", pt.t5 != null ? `${pt.t5}%` : "—"],
-          ["Claude/GPT Нед", pt.tw != null ? `${pt.tw}%` : "—"],
-        ],
-      })
-    );
-    overlaySvg += `<rect class="hit-target" data-tt="${tt}" x="${x1.toFixed(1)}" y="${padT}" width="${Math.max(4, x2 - x1).toFixed(1)}" height="${plotH}" fill="transparent"/>`;
-  });
-
-  // X axis labels
-  let xLabelsSvg = "";
-  const tickIdxs = series.length <= 4 ? series.map((_, i) => i) : [0, Math.floor(series.length / 3), Math.floor((2 * series.length) / 3), series.length - 1];
-  const seenLabels = new Set();
-  for (const idx of tickIdxs) {
-    const pt = series[idx];
-    if (!pt || seenLabels.has(idx)) continue;
-    seenLabels.add(idx);
-    const lbl = snap.quota.chartRange === "24h" ? fmtShortTime(pt.ts) : fmtDateTime(pt.ts);
-    xLabelsSvg += `<text x="${xOf(pt.tsMs).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--fg-3)" font-size="10">${esc(lbl)}</text>`;
-  }
-
-  const singleHint =
-    series.length < 2
-      ? `<div class="card-sub" style="margin-top:6px">История квот только начала собираться (1 точка). Новые точки пишутся автоматически при активности раз в ${snap.settings.pollIntervalMin} мин; паузы сна/офлайна отображаются пунктиром.</div>`
-      : "";
-
+function chartToolsHtml(id, { allowSize = true, size = "compact", extra = "", inModal = false } = {}) {
+  const open = Boolean(state.chartSettingsOpen[id]);
   return `
-    <div class="chart-wrap">
-      <svg class="chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
-        ${gridSvg}
-        ${pathsSvg}
-        ${overlaySvg}
-        ${xLabelsSvg}
-      </svg>
-      <div class="chart-legend">
-        ${linesConfig.map((c) => `<span class="legend-item"><span class="legend-line" style="background:${c.color}"></span>${c.label}</span>`).join("")}
-        <span class="legend-item" style="color:var(--fg-3)">--- пауза / сон</span>
+    <div class="chart-tools">
+      ${extra}
+      ${
+        allowSize
+          ? `<div class="seg" title="Размер графика">
+              <button class="seg-btn ${size === "compact" ? "active" : ""}" data-action="chart-size" data-chart="${id}" data-val="compact">Компакт</button>
+              <button class="seg-btn ${size === "large" ? "active" : ""}" data-action="chart-size" data-chart="${id}" data-val="large">Большой</button>
+            </div>`
+          : ""
+      }
+      <button class="icon-btn ${open ? "active" : ""}" data-action="chart-settings" data-chart="${id}" title="Настроить график" aria-pressed="${open}">⚙</button>
+      ${
+        inModal
+          ? `<button class="icon-btn" data-action="chart-close" title="Закрыть (Esc)">✕</button>`
+          : `<button class="icon-btn" data-action="chart-fullscreen" data-chart="${id}" title="Развернуть на весь экран">⤢</button>`
+      }
+    </div>`;
+}
+
+function quotaSettingsHtml(p) {
+  return `
+    <div class="chart-settings">
+      <div class="opt-group"><span class="opt-label">Показывать</span>${segHtml(
+        [
+          ["remaining", "Остаток"],
+          ["used", "Израсходовано"],
+        ],
+        p.valueMode,
+        "qpref",
+        'data-key="valueMode"'
+      )}</div>
+      <div class="opt-group"><span class="opt-label">Шкала</span>${segHtml(
+        [
+          ["full", "0–100%"],
+          ["auto", "Авто-зум"],
+        ],
+        p.yScale,
+        "qpref",
+        'data-key="yScale"'
+      )}</div>
+      <div class="opt-group"><span class="opt-label">Линия</span>${segHtml(
+        [
+          ["step", "Ступени"],
+          ["linear", "Плавная"],
+        ],
+        p.lineStyle,
+        "qpref",
+        'data-key="lineStyle"'
+      )}</div>
+      <div class="opt-group opt-chips">
+        ${optChip("Прогноз", p.showForecast, "qpref", "showForecast")}
+        ${optChip("Зоны риска", p.showZones, "qpref", "showZones")}
+        ${optChip("Сбросы", p.showResets, "qpref", "showResets")}
+        ${optChip("Точки замеров", p.showPoints, "qpref", "showPoints")}
       </div>
-      ${singleHint}
-    </div>
-  `;
+    </div>`;
+}
+
+function dailySettingsHtml(p, s) {
+  return `
+    <div class="chart-settings">
+      <div class="opt-group"><span class="opt-label">Период</span>${segHtml(DAY_RANGES, s.rangeDays, "set-range")}</div>
+      <div class="opt-group"><span class="opt-label">Метрика</span>${segHtml(
+        [
+          ["usd", "USD"],
+          ["tokens", "Токены"],
+        ],
+        s.metric,
+        "set-metric"
+      )}</div>
+      <div class="opt-group"><span class="opt-label">Столбцы</span>${segHtml(
+        [
+          ["pool", "По пулам"],
+          ["total", "Сумма"],
+        ],
+        p.stack,
+        "dpref",
+        'data-key="stack"'
+      )}</div>
+      <div class="opt-group opt-chips">
+        ${optChip("Среднее", p.showAvg, "dpref", "showAvg")}
+        ${optChip("Подписи значений", p.showLabels, "dpref", "showLabels")}
+        ${optChip("Накопительно", p.showCumulative, "dpref", "showCumulative")}
+      </div>
+    </div>`;
+}
+
+function chartHostHtml(id, mode, { fill = false } = {}) {
+  const hgt = id === "quota" ? (mode === "compact" ? 230 : 440) : mode === "compact" ? 220 : 400;
+  return `<div class="chart-host" data-chart="${id}" data-mode="${mode}" data-h="${hgt}"${fill ? ' data-fill="1"' : ` style="height:${hgt}px"`}></div>`;
+}
+
+function quotaSubText(snap) {
+  const q = snap.quota || {};
+  const shown = q.series?.length || 0;
+  const raw = q.rawPointCount ?? shown;
+  return `Снимки agy /usage · ${raw} замеров${raw > shown ? ` (на графике ${shown})` : ""} · наведи курсор для деталей`;
+}
+
+function quotaChartCard(snap, { forceLarge = false } = {}) {
+  const p = prefsFor("quota");
+  const mode = forceLarge || p.size === "large" ? "large" : "compact";
+  const rangeSeg = segHtml(QUOTA_RANGES, snap.quota?.chartRange || "7d", "set-qrange");
+  return `
+    <div class="card chart-card ${mode === "large" ? "is-large" : ""}" data-card="quota">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title">История серверных квот</div>
+          <div class="card-sub">${esc(quotaSubText(snap))}</div>
+        </div>
+        ${chartToolsHtml("quota", { allowSize: !forceLarge, size: mode, extra: rangeSeg })}
+      </div>
+      ${state.chartSettingsOpen.quota ? quotaSettingsHtml(p) : ""}
+      ${chartHostHtml("quota", mode)}
+      ${charts.quotaLegendHtml(snap, p, mode)}
+    </div>`;
+}
+
+function dailyChartCard(snap) {
+  const p = prefsFor("daily");
+  const s = snap.settings || {};
+  const mode = p.size === "large" ? "large" : "compact";
+  return `
+    <div class="card chart-card ${mode === "large" ? "is-large" : ""}" data-card="daily">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title">Расход по дням</div>
+          <div class="card-sub">API-эквивалент по локальным транскриптам · выходные подсвечены</div>
+        </div>
+        ${chartToolsHtml("daily", { size: mode })}
+      </div>
+      ${state.chartSettingsOpen.daily ? dailySettingsHtml(p, s) : ""}
+      ${chartHostHtml("daily", mode)}
+      ${charts.dailyLegendHtml(snap, p)}
+    </div>`;
+}
+
+/** Overview pair: two compact cards side by side; a "large" card takes the whole row (quota first). */
+function renderChartPair(snap) {
+  const qLarge = prefsFor("quota").size === "large";
+  const dLarge = prefsFor("daily").size === "large";
+  if (!qLarge && !dLarge) {
+    return `<section class="grid-2">${dailyChartCard(snap)}${quotaChartCard(snap)}</section>`;
+  }
+  const quota = quotaChartCard(snap);
+  const daily = dailyChartCard(snap);
+  return qLarge ? `${quota}${daily}` : `${daily}${quota}`;
+}
+
+function renderChartModal(snap) {
+  const id = state.fullscreenChart;
+  if (!id) return "";
+  const s = snap.settings || {};
+  const isQuota = id === "quota";
+  const p = prefsFor(id);
+  const extra = isQuota
+    ? segHtml(QUOTA_RANGES, snap.quota?.chartRange || "7d", "set-qrange")
+    : segHtml(DAY_RANGES, s.rangeDays, "set-range");
+  return `
+    <div class="chart-modal" role="dialog" aria-modal="true" aria-label="${isQuota ? "История серверных квот" : "Расход по дням"}">
+      <div class="chart-modal-inner">
+        <div class="card-head">
+          <div class="card-head-text">
+            <div class="card-title">${isQuota ? "История серверных квот" : "Расход по дням"}</div>
+            <div class="card-sub">${esc(isQuota ? quotaSubText(snap) : "API-эквивалент по локальным транскриптам · наведи на столбец для деталей")}</div>
+          </div>
+          ${chartToolsHtml(id, { allowSize: false, extra, inModal: true })}
+        </div>
+        ${state.chartSettingsOpen[id] ? (isQuota ? quotaSettingsHtml(p) : dailySettingsHtml(p, s)) : ""}
+        ${chartHostHtml(id, "full", { fill: true })}
+        ${isQuota ? charts.quotaLegendHtml(snap, p, "full") : charts.dailyLegendHtml(snap, p)}
+      </div>
+    </div>`;
+}
+
+let chartResizeObserver = null;
+
+function mountCharts(root) {
+  if (!state.snapshot) return;
+  if (!chartResizeObserver && typeof ResizeObserver !== "undefined") {
+    chartResizeObserver = new ResizeObserver((entries) => {
+      for (const e of entries) {
+        const host = e.target;
+        if (!host.isConnected || !state.snapshot) continue;
+        const w = Math.floor(host.clientWidth);
+        const hh = host.dataset.fill === "1" ? Math.max(240, Math.floor(host.clientHeight)) : Number(host.dataset.h) || 220;
+        if (`${w}x${hh}` !== host.dataset.size) charts.drawHost(host, state.snapshot, prefsFor);
+      }
+    });
+  }
+  chartResizeObserver?.disconnect();
+  root.querySelectorAll(".chart-host[data-chart]").forEach((host) => {
+    charts.drawHost(host, state.snapshot, prefsFor);
+    chartResizeObserver?.observe(host);
+  });
+}
+
+// Kept for the simple view (compact quota chart inside the "Часы | Квота" card)
+function renderQuotaHistoryChart(snap, tall = false) {
+  const mode = tall ? "large" : "compact";
+  return `${chartHostHtml("quota", mode)}${charts.quotaLegendHtml(snap, prefsFor("quota"), mode)}`;
+}
+
+function renderDailyChart(snap) {
+  const mode = prefsFor("daily").size === "large" ? "large" : "compact";
+  return `${chartHostHtml("daily", mode)}${charts.dailyLegendHtml(snap, prefsFor("daily"))}`;
 }
 
 function renderRolling5hChart(snap) {
@@ -1132,6 +1158,7 @@ function renderTopBar(snap) {
           <span>${esc(pillText)}</span>
         </div>
         ${updatePillHtml}
+        ${state.fromCache ? `<span class="cache-pill" title="Показан сохранённый снимок — свежие данные подгружаются">кэш · обновляю…</span>` : ""}
       </div>
       <div class="controls-row">
         <div class="seg" role="group" aria-label="Режим интерфейса">
@@ -1333,44 +1360,14 @@ function renderKpis(snap) {
 }
 
 function renderOverviewTab(snap) {
-  const qr = snap.quota?.chartRange || "7d";
   return `
     ${renderQuotaCards(snap)}
     ${renderKpis(snap)}
-    <section class="grid-2">
-      <div class="card">
-        <div class="card-head">
-          <div>
-            <div class="card-title">Расход по дням</div>
-            <div class="card-sub">API-эквивалент по локальным транскриптам · выходные подсвечены</div>
-          </div>
-        </div>
-        ${renderDailyChart(snap)}
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <div>
-            <div class="card-title">История серверных квот (%)</div>
-            <div class="card-sub">Снимки agy /usage · ${snap.quota?.series?.length || 0} точек</div>
-          </div>
-          <div class="seg">
-            ${["24h", "7d", "30d"]
-              .map(
-                (r) =>
-                  `<button class="seg-btn ${qr === r ? "active" : ""}" data-action="set-qrange" data-val="${r}">${r === "24h" ? "24ч" : r === "7d" ? "7д" : "30д"}</button>`
-              )
-              .join("")}
-          </div>
-        </div>
-        ${renderQuotaHistoryChart(snap, false)}
-      </div>
-    </section>
+    ${renderChartPair(snap)}
   `;
 }
 
 function renderChartsTab(snap) {
-  const qr = snap.quota?.chartRange || "7d";
   const h = snap.highlights || {};
   const cal = snap.quota?.calibration || {};
   const calRows = [
@@ -1450,23 +1447,7 @@ function renderChartsTab(snap) {
       </div>
     </section>
 
-    <div class="card">
-      <div class="card-head">
-        <div>
-          <div class="card-title">Полный график истории квот</div>
-          <div class="card-sub">Зелёные вертикальные пунктиры — сбросы окна · прерывистые линии — пауза сна/офлайна</div>
-        </div>
-        <div class="seg">
-          ${["24h", "7d", "30d"]
-            .map(
-              (r) =>
-                `<button class="seg-btn ${qr === r ? "active" : ""}" data-action="set-qrange" data-val="${r}">${r === "24h" ? "24ч" : r === "7d" ? "7д" : "30д"}</button>`
-            )
-            .join("")}
-        </div>
-      </div>
-      ${renderQuotaHistoryChart(snap, true)}
-    </div>
+    ${quotaChartCard(snap, { forceLarge: true })}
   `;
 }
 
@@ -2263,11 +2244,14 @@ function renderSimpleView(snap) {
           <div class="card-head" style="margin-bottom:6px">
             <div>
               <div class="card-title">${showQuotaRight ? "История квот (%)" : "По часам суток (00–23)"}</div>
-              <div class="card-sub">${showQuotaRight ? `${snap.quota?.series?.length || 0} точек · паузы пунктиром` : "Когда тратишь больше всего"}</div>
+              <div class="card-sub">${showQuotaRight ? `${snap.quota?.rawPointCount ?? snap.quota?.series?.length ?? 0} замеров · наведи для деталей` : "Когда тратишь больше всего"}</div>
             </div>
-            <div class="seg">
-              <button class="seg-btn ${!showQuotaRight ? "active" : ""}" data-action="set-simpleright" data-val="hours">Часы</button>
-              <button class="seg-btn ${showQuotaRight ? "active" : ""}" data-action="set-simpleright" data-val="quota">Квота</button>
+            <div class="chart-tools">
+              <div class="seg">
+                <button class="seg-btn ${!showQuotaRight ? "active" : ""}" data-action="set-simpleright" data-val="hours">Часы</button>
+                <button class="seg-btn ${showQuotaRight ? "active" : ""}" data-action="set-simpleright" data-val="quota">Квота</button>
+              </div>
+              ${showQuotaRight ? `<button class="icon-btn" data-action="chart-fullscreen" data-chart="quota" title="Развернуть историю квот на весь экран">⤢</button>` : ""}
             </div>
           </div>
           ${showQuotaRight ? renderQuotaHistoryChart(snap, false) : renderSimpleHourlyChart(snap)}
@@ -2275,7 +2259,7 @@ function renderSimpleView(snap) {
       </section>
 
       <div class="simple-footer">
-        <span>Оценка USD по ценам API (v${esc((state.updateInfo || snap.updateInfo)?.currentVersion || "1.1.0")})</span>
+        <span>Оценка USD по ценам API (v${esc((state.updateInfo || snap.updateInfo)?.currentVersion || "1.2.0")})</span>
         <span class="footer-links">
           <button class="link-btn" data-action="goto-leaderboard">🏆 Рейтинг Топ-20</button>
           <button class="link-btn" data-action="set-viewmode" data-val="detailed">
@@ -2317,12 +2301,15 @@ function render() {
     <main class="main-scroll">
       ${bodyHtml}
     </main>
+    ${renderChartModal(snap)}
   `;
+  state.hoverHost = null;
 
   const nextScroll = root.querySelector(".main-scroll");
   if (nextScroll && prevScrollTop > 0) {
     nextScroll.scrollTop = prevScrollTop;
   }
+  mountCharts(root);
 }
 
 // ---------- Delegated Events ----------
@@ -2355,6 +2342,38 @@ document.getElementById("root")?.addEventListener("click", (ev) => {
     state.activeTab = "settings";
     render();
     saveSettings({ viewMode: "detailed", activeTab: "settings" });
+  } else if (action === "chart-size") {
+    const id = btn.dataset.chart === "daily" ? "daily" : "quota";
+    setChartPref(id, { size: btn.dataset.val === "large" ? "large" : "compact" });
+  } else if (action === "chart-settings") {
+    const id = btn.dataset.chart === "daily" ? "daily" : "quota";
+    state.chartSettingsOpen[id] = !state.chartSettingsOpen[id];
+    render();
+  } else if (action === "chart-fullscreen") {
+    state.fullscreenChart = btn.dataset.chart === "daily" ? "daily" : "quota";
+    hideTooltip();
+    render();
+  } else if (action === "chart-close") {
+    state.fullscreenChart = null;
+    hideTooltip();
+    render();
+  } else if (action === "qpref" || action === "dpref") {
+    const key = btn.dataset.key;
+    let v = btn.dataset.val;
+    if (v === "true") v = true;
+    else if (v === "false") v = false;
+    if (key) setChartPref(action === "qpref" ? "quota" : "daily", { [key]: v });
+  } else if (action === "toggle-qseries") {
+    const key = btn.dataset.key;
+    const cur = prefsFor("quota").series;
+    if (!QUOTA_LINES.some((l) => l.key === key)) return;
+    const nextOn = !cur[key];
+    const othersOn = QUOTA_LINES.filter((l) => l.key !== key && cur[l.key]).length;
+    if (!nextOn && othersOn === 0) {
+      showToast("Нужна хотя бы одна линия на графике");
+      return;
+    }
+    setChartPref("quota", { series: { [key]: nextOn } });
   } else if (action === "set-simpleright") {
     state.simpleRightChart = btn.dataset.val === "quota" ? "quota" : "hours";
     render();
@@ -2436,6 +2455,12 @@ document.getElementById("root")?.addEventListener("input", (ev) => {
 });
 
 document.getElementById("root")?.addEventListener("mousemove", (ev) => {
+  const qHost = ev.target.closest('.chart-host[data-chart="quota"]');
+  if (qHost !== state.hoverHost) {
+    if (state.hoverHost) charts.hideHover(state.hoverHost);
+    state.hoverHost = qHost || null;
+  }
+  if (qHost && charts.quotaHover(qHost, ev)) return;
   const target = ev.target.closest("[data-tt]");
   if (!target) {
     hideTooltip();
@@ -2454,6 +2479,16 @@ document.getElementById("root")?.addEventListener("mousemove", (ev) => {
 
 document.getElementById("root")?.addEventListener("mouseleave", () => {
   hideTooltip();
+  if (state.hoverHost) charts.hideHover(state.hoverHost);
+  state.hoverHost = null;
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && state.fullscreenChart) {
+    state.fullscreenChart = null;
+    hideTooltip();
+    render();
+  }
 });
 
 // ---------- MCP Apps Lifecycle ----------
@@ -2470,24 +2505,64 @@ function applyTheme(ctx) {
 }
 
 app.ontoolresult = (result) => {
-  if (result?.structuredContent) {
-    applySnapshot(result.structuredContent);
+  const sc = result?.structuredContent;
+  if (!sc) return;
+  // An inline view re-opened from chat history replays an old tool result: never let it
+  // overwrite a newer (cached or live) snapshot — fetch a fresh one instead.
+  const cur = state.snapshot;
+  const curTs = cur?.generatedAt ? Date.parse(cur.generatedAt) : NaN;
+  const newTs = sc.generatedAt ? Date.parse(sc.generatedAt) : NaN;
+  if (Number.isFinite(curTs) && Number.isFinite(newTs) && newTs < curTs) {
+    fetchSnapshot();
+    return;
   }
+  applySnapshot(sc);
 };
 
 app.onhostcontextchanged = (ctx) => {
   applyTheme(ctx);
 };
 
+// Instant open: paint the snapshot baked into the HTML by the server before connecting
+function bootFromCache() {
+  const el = document.getElementById("boot-data");
+  if (!el) return;
+  try {
+    const boot = JSON.parse(el.textContent || "null");
+    if (boot?.snapshot?.kpis) {
+      state.cachedAtMs = Number(boot.cachedAtMs) || null;
+      applySnapshot(boot.snapshot, { fromCache: true });
+    }
+  } catch {
+    // ignore broken boot payload: the live snapshot arrives right after connect
+  }
+}
+
+bootFromCache();
+
 async function init() {
   await app.connect();
   state.connected = true;
-  applyTheme(app.getHostContext());
+  const hostCtx = app.getHostContext();
+  applyTheme(hostCtx);
 
-  // Fallback fetch if tool result did not carry snapshot yet
+  // Remember the host theme so the next cached open paints in the right colours at once
+  if (
+    (hostCtx?.theme === "dark" || hostCtx?.theme === "light") &&
+    state.snapshot?.settings &&
+    state.snapshot.settings.lastTheme !== hostCtx.theme
+  ) {
+    saveSettings({ lastTheme: hostCtx.theme });
+  }
+
+  // Replace the cached snapshot with a live one if the tool result has not arrived yet
   setTimeout(() => {
-    if (!state.snapshot) fetchSnapshot();
-  }, 600);
+    if (!state.snapshot || state.fromCache) fetchSnapshot();
+  }, 350);
+
+  if (state.viewMode === "detailed" && state.activeTab === "leaderboard" && !state.leaderboard) {
+    loadLeaderboard();
+  }
 
   // Periodic local transcript + cached quota refresh while view is visible (zero CLI calls)
   state.pollTimer = setInterval(() => {
@@ -2509,6 +2584,11 @@ async function init() {
 }
 
 init().catch((err) => {
+  // Keep the cached dashboard on screen if it was already painted; just report the problem
+  if (state.snapshot) {
+    showToast(`Нет связи с трекером: ${err?.message || err}`);
+    return;
+  }
   const root = document.getElementById("root");
   if (root) {
     root.innerHTML = `<div class="loading-screen"><div>Ошибка подключения к MCP App: ${esc(err?.message || err)}</div></div>`;

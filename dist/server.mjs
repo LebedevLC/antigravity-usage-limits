@@ -29093,6 +29093,87 @@ function calcStepCost(inTok, cacheTok, outTok, priceEntry) {
 
 // server/settings.mjs
 var GAS_EXEC_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]{20,140}\/exec$/;
+var QUOTA_CHART_RANGES = ["12h", "24h", "3d", "7d", "30d", "all"];
+var DEFAULT_CHART_PREFS = {
+  quota: {
+    size: "compact",
+    // "compact" | "large"
+    series: { g5: true, gw: true, t5: true, tw: true },
+    valueMode: "remaining",
+    // "remaining" | "used"
+    yScale: "full",
+    // "full" (0–100%) | "auto" (zoom to data)
+    lineStyle: "step",
+    // "step" (value holds until next poll) | "linear"
+    showPoints: false,
+    showResets: true,
+    showZones: true,
+    showForecast: true
+  },
+  daily: {
+    size: "compact",
+    // "compact" | "large"
+    stack: "pool",
+    // "pool" (Gemini / Claude-GPT) | "total"
+    showAvg: true,
+    showLabels: false,
+    showCumulative: false
+  }
+};
+function cloneChartPrefs(src = DEFAULT_CHART_PREFS) {
+  return {
+    quota: { ...src.quota, series: { ...src.quota.series } },
+    daily: { ...src.daily }
+  };
+}
+function pickEnum(val, allowed, fallback) {
+  return allowed.includes(val) ? val : fallback;
+}
+function pickBool(val, fallback) {
+  return typeof val === "boolean" ? val : fallback;
+}
+function sanitizeChartPrefs(raw) {
+  const d2 = DEFAULT_CHART_PREFS;
+  const out = cloneChartPrefs();
+  if (!raw || typeof raw !== "object") return out;
+  const q = raw.quota && typeof raw.quota === "object" ? raw.quota : {};
+  out.quota.size = pickEnum(q.size, ["compact", "large"], d2.quota.size);
+  out.quota.valueMode = pickEnum(q.valueMode, ["remaining", "used"], d2.quota.valueMode);
+  out.quota.yScale = pickEnum(q.yScale, ["full", "auto"], d2.quota.yScale);
+  out.quota.lineStyle = pickEnum(q.lineStyle, ["step", "linear"], d2.quota.lineStyle);
+  for (const key of ["showPoints", "showResets", "showZones", "showForecast"]) {
+    out.quota[key] = pickBool(q[key], d2.quota[key]);
+  }
+  const sr = q.series && typeof q.series === "object" ? q.series : {};
+  for (const key of ["g5", "gw", "t5", "tw"]) {
+    out.quota.series[key] = pickBool(sr[key], d2.quota.series[key]);
+  }
+  if (!Object.values(out.quota.series).some(Boolean)) {
+    out.quota.series.g5 = true;
+    out.quota.series.t5 = true;
+  }
+  const dl = raw.daily && typeof raw.daily === "object" ? raw.daily : {};
+  out.daily.size = pickEnum(dl.size, ["compact", "large"], d2.daily.size);
+  out.daily.stack = pickEnum(dl.stack, ["pool", "total"], d2.daily.stack);
+  for (const key of ["showAvg", "showLabels", "showCumulative"]) {
+    out.daily[key] = pickBool(dl[key], d2.daily[key]);
+  }
+  return out;
+}
+function mergeChartPrefs(current, patch) {
+  const cur = sanitizeChartPrefs(current);
+  if (!patch || typeof patch !== "object") return cur;
+  const pq = patch.quota && typeof patch.quota === "object" ? patch.quota : {};
+  const pd = patch.daily && typeof patch.daily === "object" ? patch.daily : {};
+  return sanitizeChartPrefs({
+    quota: {
+      ...cur.quota,
+      ...pq,
+      series: { ...cur.quota.series, ...pq.series && typeof pq.series === "object" ? pq.series : {} }
+    },
+    daily: { ...cur.daily, ...pd }
+  });
+}
 var DEFAULT_SETTINGS = {
   viewMode: "simple",
   // "simple" | "detailed"
@@ -29103,7 +29184,10 @@ var DEFAULT_SETTINGS = {
   rangeDays: 14,
   // 7 | 14 | 30 | 0 (all)
   quotaChartRange: "7d",
-  // "24h" | "7d" | "30d"
+  // "12h" | "24h" | "3d" | "7d" | "30d" | "all"
+  chartPrefs: DEFAULT_CHART_PREFS,
+  lastTheme: "",
+  // "" | "dark" | "light" — last host theme, used to paint the cached view without a flash
   metric: "usd",
   // "usd" | "tokens"
   poolFilter: "all",
@@ -29147,7 +29231,7 @@ function sanitizeCustomPrices(raw) {
   return out;
 }
 function sanitizeSettings(raw) {
-  const s = { ...DEFAULT_SETTINGS, customPrices: {} };
+  const s = { ...DEFAULT_SETTINGS, customPrices: {}, chartPrefs: cloneChartPrefs() };
   if (!raw || typeof raw !== "object") return s;
   if (raw.viewMode === "simple" || raw.viewMode === "detailed") {
     s.viewMode = raw.viewMode;
@@ -29163,8 +29247,12 @@ function sanitizeSettings(raw) {
   if ([0, 7, 14, 30, 90].includes(range)) {
     s.rangeDays = range;
   }
-  if (["24h", "7d", "30d"].includes(raw.quotaChartRange)) {
+  if (QUOTA_CHART_RANGES.includes(raw.quotaChartRange)) {
     s.quotaChartRange = raw.quotaChartRange;
+  }
+  s.chartPrefs = sanitizeChartPrefs(raw.chartPrefs);
+  if (raw.lastTheme === "dark" || raw.lastTheme === "light") {
+    s.lastTheme = raw.lastTheme;
   }
   if (["usd", "tokens"].includes(raw.metric)) {
     s.metric = raw.metric;
@@ -29197,14 +29285,21 @@ var SettingsStore = class {
     this.cache = null;
   }
   async load() {
-    if (this.cache) return { ...this.cache, customPrices: { ...this.cache.customPrices } };
+    if (this.cache) return this.#copy(this.cache);
     try {
       const txt = await fs.readFile(this.filePath, "utf8");
       this.cache = sanitizeSettings(JSON.parse(txt));
     } catch {
       this.cache = sanitizeSettings(null);
     }
-    return { ...this.cache, customPrices: { ...this.cache.customPrices } };
+    return this.#copy(this.cache);
+  }
+  #copy(s) {
+    return { ...s, customPrices: { ...s.customPrices }, chartPrefs: cloneChartPrefs(s.chartPrefs) };
+  }
+  /** Bumps on every successful save: lets the snapshot memo detect settings changes cheaply. */
+  get version() {
+    return this.saveCount || 0;
   }
   async update(patch) {
     const current = await this.load();
@@ -29214,13 +29309,15 @@ var SettingsStore = class {
     } else if (patch?.customPrices && typeof patch.customPrices === "object") {
       nextRaw.customPrices = { ...current.customPrices, ...patch.customPrices };
     }
+    nextRaw.chartPrefs = mergeChartPrefs(current.chartPrefs, patch?.chartPrefs);
     const merged = sanitizeSettings(nextRaw);
     await fs.mkdir(this.dataDir, { recursive: true });
     const tmpPath = `${this.filePath}.tmp.${process.pid}.${Date.now()}`;
     await fs.writeFile(tmpPath, JSON.stringify(merged, null, 2) + "\n", "utf8");
     await fs.rename(tmpPath, this.filePath);
     this.cache = merged;
-    return { ...merged, customPrices: { ...merged.customPrices } };
+    this.saveCount = (this.saveCount || 0) + 1;
+    return this.#copy(merged);
   }
 };
 
@@ -30111,8 +30208,15 @@ function computeQuotaAnalytics(quotaHistory, allEvents, settings, nowMs) {
     }
   }
   const chartRange = settings.quotaChartRange || "7d";
-  const rangeMs = chartRange === "24h" ? 24 * HOUR_MS : chartRange === "30d" ? 30 * DAY_MS : 7 * DAY_MS;
-  const minChartTs = nowMs - rangeMs;
+  const RANGE_MS = {
+    "12h": 12 * HOUR_MS,
+    "24h": 24 * HOUR_MS,
+    "3d": 3 * DAY_MS,
+    "7d": 7 * DAY_MS,
+    "30d": 30 * DAY_MS
+  };
+  const rangeMs = chartRange === "all" ? Infinity : RANGE_MS[chartRange] || 7 * DAY_MS;
+  const minChartTs = Number.isFinite(rangeMs) ? nowMs - rangeMs : -Infinity;
   const filtered = quotaHistory.filter((s) => s.tsMs >= minChartTs);
   const rawPoints = filtered.map((snap, idx) => {
     const bMap = extractBucketMap(snap);
@@ -30145,7 +30249,8 @@ function computeQuotaAnalytics(quotaHistory, allEvents, settings, nowMs) {
       reset: isReset
     };
   });
-  const series = downsampleQuotaSeries(rawPoints, 220);
+  const maxPoints = settings.chartPrefs?.quota?.size === "large" ? 600 : 320;
+  const series = downsampleQuotaSeries(rawPoints, maxPoints);
   const currentGroups = latest ? (latest.groups || []).map((g) => ({
     id: g.id,
     name: g.name,
@@ -30169,6 +30274,9 @@ function computeQuotaAnalytics(quotaHistory, allEvents, settings, nowMs) {
     description: latest?.description || "",
     groups: currentGroups,
     chartRange,
+    rangeStartMs: Number.isFinite(minChartTs) ? minChartTs : series[0]?.tsMs ?? null,
+    generatedAtMs: nowMs,
+    rawPointCount: rawPoints.length,
     series,
     calibration: calibrationByBucket
   };
@@ -31205,13 +31313,83 @@ function fmtTokensShort(n) {
   if (v2 >= 1e3) return `${(v2 / 1e3).toFixed(1)}K`;
   return String(v2);
 }
-async function computeSnapshot(overrides = {}) {
-  const [settings, transcripts] = await Promise.all([
-    settingsStore.load(),
-    transcriptScanner.scanAll(),
-    quotaPoller.ensureLoaded(),
-    updateChecker.ensureLoaded()
+var SNAPSHOT_TTL_MS = 8e3;
+var snapshotMemo = /* @__PURE__ */ new Map();
+var lastDefaultSnapshot = null;
+var bootCacheWriteAt = 0;
+var BOOT_CACHE_FILE = path6.join(dataDir, "snapshot-cache.json");
+function memoKey(overrides, settings) {
+  const history = quotaPoller.getHistory();
+  const last = history.length > 0 ? history[history.length - 1].tsMs : 0;
+  const upd = updateChecker.getInfo() || {};
+  return JSON.stringify([
+    overrides.rangeDays ?? null,
+    overrides.poolFilter ?? null,
+    overrides.quotaChartRange ?? null,
+    settingsStore.version,
+    settings.quotaChartRange,
+    history.length,
+    last,
+    upd.checkedAt || null,
+    upd.latestVersion || null
   ]);
+}
+async function computeSnapshot(overrides = {}) {
+  const settings = await settingsStore.load();
+  await Promise.all([quotaPoller.ensureLoaded(), updateChecker.ensureLoaded()]);
+  const key = memoKey(overrides, settings);
+  const now = Date.now();
+  const hit = snapshotMemo.get(key);
+  if (hit?.promise) return hit.promise;
+  if (hit?.value && now - hit.at < SNAPSHOT_TTL_MS) return hit.value;
+  const promise2 = computeSnapshotUncached(overrides, settings).then((value) => {
+    snapshotMemo.set(key, { at: Date.now(), value, promise: null });
+    for (const [k2, v2] of snapshotMemo) {
+      if (k2 !== key && Date.now() - v2.at > SNAPSHOT_TTL_MS * 4) snapshotMemo.delete(k2);
+    }
+    const isDefault = overrides.rangeDays === void 0 && overrides.poolFilter === void 0 && overrides.quotaChartRange === void 0;
+    if (isDefault) {
+      lastDefaultSnapshot = value;
+      persistBootCache(value);
+    }
+    return value;
+  }).catch((err) => {
+    snapshotMemo.delete(key);
+    throw err;
+  });
+  snapshotMemo.set(key, { at: now, value: hit?.value || null, promise: promise2 });
+  return promise2;
+}
+function invalidateSnapshotMemo() {
+  snapshotMemo.clear();
+}
+function persistBootCache(snapshot) {
+  const now = Date.now();
+  if (now - bootCacheWriteAt < 6e4) return;
+  bootCacheWriteAt = now;
+  const tmp = `${BOOT_CACHE_FILE}.tmp.${process.pid}`;
+  fs4.mkdir(dataDir, { recursive: true }).then(() => fs4.writeFile(tmp, JSON.stringify(snapshot), "utf8")).then(() => fs4.rename(tmp, BOOT_CACHE_FILE)).catch(() => {
+  });
+}
+async function readBootCache() {
+  try {
+    const txt = await fs4.readFile(BOOT_CACHE_FILE, "utf8");
+    if (txt.length > 2e6) return null;
+    const snap = JSON.parse(txt);
+    return snap && typeof snap === "object" && snap.kpis ? snap : null;
+  } catch {
+    return null;
+  }
+}
+async function getBootSnapshot() {
+  const fresh = computeSnapshot({}).catch(() => null);
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), 350));
+  const snap = await Promise.race([fresh, timeout]);
+  if (snap) return snap;
+  return lastDefaultSnapshot || await readBootCache();
+}
+async function computeSnapshotUncached(overrides, settings) {
+  const [transcripts] = await Promise.all([transcriptScanner.scanAll()]);
   const effectiveSettings = {
     ...settings,
     ...overrides.rangeDays !== void 0 ? { rangeDays: overrides.rangeDays } : {},
@@ -31256,10 +31434,39 @@ function buildModelSummaryText(snap) {
   }
   return parts.join(" ");
 }
+var appHtmlCache = { path: null, mtimeMs: 0, text: "" };
 async function loadAppHtml() {
   const overridePath = process.env.USAGE_LIMITS_APP_HTML;
   const htmlPath = overridePath && overridePath.trim() ? overridePath.trim() : path6.join(PLUGIN_ROOT, "dist", "app.html");
-  return await fs4.readFile(htmlPath, "utf8");
+  const st = await fs4.stat(htmlPath);
+  if (appHtmlCache.path !== htmlPath || appHtmlCache.mtimeMs !== st.mtimeMs) {
+    appHtmlCache = { path: htmlPath, mtimeMs: st.mtimeMs, text: await fs4.readFile(htmlPath, "utf8") };
+  }
+  return appHtmlCache.text;
+}
+function jsonForScriptTag(value) {
+  return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+}
+async function buildAppHtmlWithBoot() {
+  const [html, settings] = await Promise.all([loadAppHtml(), settingsStore.load()]);
+  let out = html;
+  if (settings.lastTheme === "light" || settings.lastTheme === "dark") {
+    out = out.replace('<html lang="ru"', `<html lang="ru" data-theme="${settings.lastTheme}"`);
+  }
+  let snap = null;
+  try {
+    snap = await getBootSnapshot();
+  } catch {
+    snap = null;
+  }
+  if (snap) {
+    const payload = jsonForScriptTag({ cachedAtMs: Date.now(), snapshot: snap });
+    out = out.replace(
+      "<!-- __BOOT_DATA__ -->",
+      () => `<script id="boot-data" type="application/json">${payload}</script>`
+    );
+  }
+  return out;
 }
 var server = new McpServer(
   {
@@ -31286,7 +31493,7 @@ N3(
     }
   },
   async () => {
-    const html = await loadAppHtml();
+    const html = await buildAppHtmlWithBoot();
     return {
       contents: [
         {
@@ -31353,7 +31560,7 @@ K3(
     inputSchema: {
       rangeDays: external_exports.number().optional(),
       poolFilter: external_exports.enum(["all", "gemini", "3p"]).optional(),
-      quotaChartRange: external_exports.enum(["24h", "7d", "30d"]).optional()
+      quotaChartRange: external_exports.enum(["12h", "24h", "3d", "7d", "30d", "all"]).optional()
     },
     _meta: {
       ui: {
@@ -31393,6 +31600,7 @@ K3(
       reason: "manual",
       force: Boolean(args?.force)
     });
+    invalidateSnapshotMemo();
     const snapshot = await computeSnapshot({});
     return {
       content: [{ type: "text", text: result.ok ? "refreshed" : result.throttled ? "throttled" : "error" }],
@@ -31420,10 +31628,36 @@ K3(
       pollMode: external_exports.enum(["smart", "fixed", "manual"]).optional(),
       pollIntervalMin: external_exports.number().optional(),
       rangeDays: external_exports.number().optional(),
-      quotaChartRange: external_exports.enum(["24h", "7d", "30d"]).optional(),
+      quotaChartRange: external_exports.enum(["12h", "24h", "3d", "7d", "30d", "all"]).optional(),
       metric: external_exports.enum(["usd", "tokens"]).optional(),
       poolFilter: external_exports.enum(["all", "gemini", "3p"]).optional(),
       activeTab: external_exports.enum(["overview", "charts", "heatmap", "breakdown", "leaderboard", "settings"]).optional(),
+      lastTheme: external_exports.enum(["dark", "light"]).optional(),
+      chartPrefs: external_exports.object({
+        quota: external_exports.object({
+          size: external_exports.enum(["compact", "large"]).optional(),
+          series: external_exports.object({
+            g5: external_exports.boolean().optional(),
+            gw: external_exports.boolean().optional(),
+            t5: external_exports.boolean().optional(),
+            tw: external_exports.boolean().optional()
+          }).optional(),
+          valueMode: external_exports.enum(["remaining", "used"]).optional(),
+          yScale: external_exports.enum(["full", "auto"]).optional(),
+          lineStyle: external_exports.enum(["step", "linear"]).optional(),
+          showPoints: external_exports.boolean().optional(),
+          showResets: external_exports.boolean().optional(),
+          showZones: external_exports.boolean().optional(),
+          showForecast: external_exports.boolean().optional()
+        }).optional(),
+        daily: external_exports.object({
+          size: external_exports.enum(["compact", "large"]).optional(),
+          stack: external_exports.enum(["pool", "total"]).optional(),
+          showAvg: external_exports.boolean().optional(),
+          showLabels: external_exports.boolean().optional(),
+          showCumulative: external_exports.boolean().optional()
+        }).optional()
+      }).optional(),
       leaderboardNickname: external_exports.string().optional(),
       leaderboardSort: external_exports.enum(["usd7d", "usdAll", "tokens7d", "tokensAll"]).optional(),
       leaderboardUrl: external_exports.string().optional(),
